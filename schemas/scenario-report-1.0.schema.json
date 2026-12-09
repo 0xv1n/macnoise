@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/0xv1n/macnoise/schemas/scenario-report-1.0.schema.json",
+  "title": "MacNoise scenario report 1.0",
+  "description": "A report written by macnoise scenario --report after successful preflight.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "scenario",
+    "source",
+    "started_at",
+    "finished_at",
+    "status",
+    "steps"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "scenario": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workspace": {
+      "type": "string",
+      "minLength": 1
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finished_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "enum": ["passed", "failed", "previewed", "interrupted"]
+    },
+    "inputs": {
+      "$ref": "#/$defs/params"
+    },
+    "outputs": {
+      "$ref": "#/$defs/params"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/step"
+      }
+    },
+    "error": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "params": {
+      "type": "object"
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "on_error",
+        "status",
+        "started_at",
+        "finished_at",
+        "cleanup_status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "module": {
+          "type": "string",
+          "minLength": 1
+        },
+        "include": {
+          "type": "string",
+          "minLength": 1
+        },
+        "on_error": {
+          "enum": ["stop", "continue"]
+        },
+        "status": {
+          "enum": ["passed", "failed", "previewed", "interrupted", "skipped"]
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finished_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "outputs": {
+          "$ref": "#/$defs/params"
+        },
+        "cleanup_status": {
+          "enum": ["ok", "skipped", "error", "not_applicable", "not_required", "not_started"]
+        },
+        "cleanup_error": {
+          "type": "string",
+          "minLength": 1
+        },
+        "error": {
+          "type": "string",
+          "minLength": 1
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": ["module"]
+        },
+        {
+          "required": ["include"]
+        }
+      ]
+    }
+  }
+}

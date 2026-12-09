@@ -27,7 +27,7 @@ generate-catalog:
 
 ## Run unit tests (no macOS required)
 test:
-	go test -race -count=1 ./cmd/... ./pkg/... ./internal/... ./modules/...
+	go test -race -count=1 ./cmd/... ./pkg/... ./internal/... ./modules/... ./schemas/...
 
 ## Run integration tests (macOS only)
 test-integration:
