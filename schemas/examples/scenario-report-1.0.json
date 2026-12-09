@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0",
+  "scenario": "Compatibility example",
+  "source": "/tmp/compatibility-example.yaml",
+  "run_id": "0123456789abcdef",
+  "workspace": "/tmp/macnoise-scenario-example",
+  "started_at": "2026-01-02T03:04:05Z",
+  "finished_at": "2026-01-02T03:04:09Z",
+  "status": "failed",
+  "inputs": {
+    "target": "decoy"
+  },
+  "outputs": {
+    "artifact": "[REDACTED]"
+  },
+  "steps": [
+    {
+      "id": "create",
+      "module": "file_create",
+      "on_error": "stop",
+      "status": "passed",
+      "started_at": "2026-01-02T03:04:05Z",
+      "finished_at": "2026-01-02T03:04:06Z",
+      "outputs": {
+        "path": "/tmp/macnoise/artifact.txt"
+      },
+      "cleanup_status": "ok"
+    },
+    {
+      "id": "nested",
+      "include": "recipes/example.yaml",
+      "on_error": "continue",
+      "status": "failed",
+      "started_at": "2026-01-02T03:04:06Z",
+      "finished_at": "2026-01-02T03:04:09Z",
+      "cleanup_status": "not_applicable",
+      "error": "probe: simulated failure",
+      "steps": [
+        {
+          "id": "probe",
+          "module": "proc_exec",
+          "on_error": "stop",
+          "status": "failed",
+          "started_at": "2026-01-02T03:04:06Z",
+          "finished_at": "2026-01-02T03:04:07Z",
+          "cleanup_status": "error",
+          "cleanup_error": "simulated cleanup failure",
+          "error": "simulated failure"
+        },
+        {
+          "id": "skipped",
+          "module": "net_connect",
+          "on_error": "stop",
+          "status": "skipped",
+          "started_at": "0001-01-01T00:00:00Z",
+          "finished_at": "0001-01-01T00:00:00Z",
+          "cleanup_status": "not_started"
+        }
+      ]
+    }
+  ],
+  "error": "nested: probe: simulated failure"
+}

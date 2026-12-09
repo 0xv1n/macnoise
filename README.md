@@ -212,6 +212,8 @@ Start from the [scenario template](docs/templates/scenario.yaml) for typed input
 
 Version 1.0 defines the supported CLI commands and flags, module names and contracts, scenario schema 1, telemetry schema 2.0, and scenario-report schema 1.0. Future incompatible changes to those interfaces require a new major release.
 
+Machine-readable contracts are published for [telemetry events](schemas/telemetry-event-2.0.schema.json) and [scenario reports written after successful preflight](schemas/scenario-report-1.0.schema.json), with versioned examples in [`schemas/examples`](schemas/examples).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the primitive, scenario, and core-change paths.

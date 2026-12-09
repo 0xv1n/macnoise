@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/0xv1n/macnoise/schemas/telemetry-event-2.0.schema.json",
+  "title": "MacNoise telemetry event 2.0",
+  "description": "One JSON object emitted as a line of structured MacNoise telemetry.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "timestamp",
+    "module",
+    "category",
+    "event_type",
+    "outcome",
+    "subject",
+    "message",
+    "process_context"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "module": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string"
+    },
+    "event_type": {
+      "type": "string"
+    },
+    "outcome": {
+      "enum": ["executed", "denied", "indeterminate", "error"]
+    },
+    "subject": {
+      "$ref": "#/$defs/subject"
+    },
+    "message": {
+      "type": "string"
+    },
+    "details": {
+      "type": "object"
+    },
+    "error": {
+      "type": "string"
+    },
+    "mitre": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/mitre"
+      }
+    },
+    "process_context": {
+      "$ref": "#/$defs/process_context"
+    }
+  },
+  "$defs": {
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/file_subject"
+        },
+        "process": {
+          "$ref": "#/$defs/process_subject"
+        },
+        "network": {
+          "$ref": "#/$defs/network_subject"
+        },
+        "service": {
+          "$ref": "#/$defs/service_subject"
+        },
+        "resource": {
+          "$ref": "#/$defs/resource_subject"
+        }
+      },
+      "oneOf": [
+        {"required": ["file"]},
+        {"required": ["process"]},
+        {"required": ["network"]},
+        {"required": ["service"]},
+        {"required": ["resource"]}
+      ]
+    },
+    "file_subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "path": {"type": "string", "minLength": 1}
+      },
+      "anyOf": [
+        {"required": ["name"]},
+        {"required": ["path"]}
+      ]
+    },
+    "process_subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pid": {"type": "integer", "not": {"const": 0}},
+        "name": {"type": "string", "minLength": 1},
+        "executable": {"type": "string", "minLength": 1},
+        "command": {"type": "string", "minLength": 1}
+      },
+      "anyOf": [
+        {"required": ["pid"]},
+        {"required": ["name"]},
+        {"required": ["executable"]},
+        {"required": ["command"]}
+      ]
+    },
+    "network_subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "address": {"type": "string", "minLength": 1},
+        "url": {"type": "string", "minLength": 1},
+        "domain": {"type": "string", "minLength": 1}
+      },
+      "anyOf": [
+        {"required": ["address"]},
+        {"required": ["url"]},
+        {"required": ["domain"]}
+      ]
+    },
+    "service_subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "domain": {"type": "string", "minLength": 1},
+        "path": {"type": "string", "minLength": 1}
+      },
+      "anyOf": [
+        {"required": ["name"]},
+        {"required": ["domain"]},
+        {"required": ["path"]}
+      ]
+    },
+    "resource_subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {"type": "string", "minLength": 1},
+        "name": {"type": "string", "minLength": 1},
+        "path": {"type": "string", "minLength": 1}
+      },
+      "anyOf": [
+        {"required": ["name"]},
+        {"required": ["path"]}
+      ]
+    },
+    "mitre": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Technique", "SubTech", "Name"],
+      "properties": {
+        "Technique": {"type": "string"},
+        "SubTech": {"type": "string"},
+        "Name": {"type": "string"}
+      }
+    },
+    "process_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pid", "ppid", "executable", "username"],
+      "properties": {
+        "pid": {"type": "integer"},
+        "ppid": {"type": "integer"},
+        "parent_name": {"type": "string"},
+        "executable": {"type": "string"},
+        "username": {"type": "string"}
+      }
+    }
+  }
+}
