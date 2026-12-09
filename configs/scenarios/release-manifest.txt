@@ -1,0 +1,2 @@
+configs/scenarios/process_chain.yaml
+configs/scenarios/ransomware.yaml
