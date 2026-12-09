@@ -42,6 +42,11 @@ jobs:
         run: make build-amd64
       - name: Build darwin/arm64
         run: make build-arm64
+      - name: Scan release binaries
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          "$RUNNER_TEMP/bin/govulncheck" -mode=binary macnoise-darwin-amd64
+          "$RUNNER_TEMP/bin/govulncheck" -mode=binary macnoise-darwin-arm64
       - name: Generate checksums
         run: |
           sha256sum macnoise-darwin-amd64 > macnoise-darwin-amd64.sha256
