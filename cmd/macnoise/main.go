@@ -304,7 +304,7 @@ func buildList() *cobra.Command {
 			}
 
 			if format == output.FormatJSONL {
-				enc := json.NewEncoder(cmd.OutOrStdout())
+				enc := json.NewEncoder(out)
 				for _, g := range gens {
 					if err := enc.Encode(module.NewCatalogEntry(g)); err != nil {
 						return err
@@ -313,17 +313,18 @@ func buildList() *cobra.Command {
 				return nil
 			}
 
+			writer := textWriter{out: out}
 			if len(gens) == 0 {
-				_, _ = fmt.Fprintln(out, "No modules found.")
-				return nil
+				writer.printf("No modules found.\n")
+				return writer.err
 			}
-			_, _ = fmt.Fprintf(out, "%-25s %-20s %s\n", "MODULE", "CATEGORY", "DESCRIPTION")
-			_, _ = fmt.Fprintln(out, strings.Repeat("-", 80))
+			writer.printf("%-25s %-20s %s\n", "MODULE", "CATEGORY", "DESCRIPTION")
+			writer.printf("%s\n", strings.Repeat("-", 80))
 			for _, g := range gens {
 				info := g.Info()
-				_, _ = fmt.Fprintf(out, "%-25s %-20s %s\n", info.Name, info.Category, info.Description)
+				writer.printf("%-25s %-20s %s\n", info.Name, info.Category, info.Description)
 			}
-			return nil
+			return writer.err
 		},
 	}
 
@@ -337,55 +338,55 @@ func buildInfo() *cobra.Command {
 		Short: "Show detailed module metadata",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			out := cmd.OutOrStdout()
+			writer := textWriter{out: cmd.OutOrStdout()}
 			gen, ok := module.Get(args[0])
 			if !ok {
 				return fmt.Errorf("module %q not found", args[0])
 			}
 			info := gen.Info()
-			_, _ = fmt.Fprintf(out, "Name:        %s\n", info.Name)
-			_, _ = fmt.Fprintf(out, "Category:    %s\n", info.Category)
-			_, _ = fmt.Fprintf(out, "Description: %s\n", info.Description)
-			_, _ = fmt.Fprintf(out, "Privileges:  %s\n", info.Privileges)
+			writer.printf("Name:        %s\n", info.Name)
+			writer.printf("Category:    %s\n", info.Category)
+			writer.printf("Description: %s\n", info.Description)
+			writer.printf("Privileges:  %s\n", info.Privileges)
 			if info.MinMacOS != "" {
-				_, _ = fmt.Fprintf(out, "Min macOS:   %s\n", info.MinMacOS)
+				writer.printf("Min macOS:   %s\n", info.MinMacOS)
 			}
 			if len(info.Tags) > 0 {
-				_, _ = fmt.Fprintf(out, "Tags:        %s\n", strings.Join(info.Tags, ", "))
+				writer.printf("Tags:        %s\n", strings.Join(info.Tags, ", "))
 			}
 			if len(info.MITRE) > 0 {
-				_, _ = fmt.Fprintln(out, "MITRE ATT&CK:")
+				writer.printf("MITRE ATT&CK:\n")
 				for _, m := range info.MITRE {
-					_, _ = fmt.Fprintf(out, "  %s%s - %s\n", m.Technique, m.SubTech, m.Name)
+					writer.printf("  %s%s - %s\n", m.Technique, m.SubTech, m.Name)
 				}
 			}
 			if info.Author != "" {
-				_, _ = fmt.Fprintf(out, "Author:      %s\n", info.Author)
+				writer.printf("Author:      %s\n", info.Author)
 			}
 			specs := gen.ParamSpecs()
 			if len(specs) > 0 {
-				_, _ = fmt.Fprintln(out, "\nParameters:")
+				writer.printf("\nParameters:\n")
 				for _, s := range specs {
 					req := ""
 					if s.Required {
 						req = " (required)"
 					}
-					_, _ = fmt.Fprintf(out, "  %-20s %s%s\n", s.Name+" ("+string(s.Type)+")", s.Description, req)
+					writer.printf("  %-20s %s%s\n", s.Name+" ("+string(s.Type)+")", s.Description, req)
 					if s.Default != nil {
-						_, _ = fmt.Fprintf(out, "    default: %v\n", s.Default)
+						writer.printf("    default: %v\n", s.Default)
 					}
 					if s.Example != nil {
-						_, _ = fmt.Fprintf(out, "    example: %v\n", s.Example)
+						writer.printf("    example: %v\n", s.Example)
 					}
 				}
 			}
 			if provider, ok := gen.(module.OutputProvider); ok && len(provider.OutputSpecs()) > 0 {
-				_, _ = fmt.Fprintln(out, "\nOutputs:")
+				writer.printf("\nOutputs:\n")
 				for _, spec := range provider.OutputSpecs() {
-					_, _ = fmt.Fprintf(out, "  %-20s %s\n", spec.Name+" ("+string(spec.Type)+")", spec.Description)
+					writer.printf("  %-20s %s\n", spec.Name+" ("+string(spec.Type)+")", spec.Description)
 				}
 			}
-			return nil
+			return writer.err
 		},
 	}
 }
@@ -452,14 +453,14 @@ func buildCategories() *cobra.Command {
 		Use:   "categories",
 		Short: "List all telemetry categories with module counts",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			out := cmd.OutOrStdout()
+			writer := textWriter{out: cmd.OutOrStdout()}
 			counts := module.CategoryCounts()
-			_, _ = fmt.Fprintf(out, "%-25s %s\n", "CATEGORY", "MODULES")
-			_, _ = fmt.Fprintln(out, strings.Repeat("-", 35))
+			writer.printf("%-25s %s\n", "CATEGORY", "MODULES")
+			writer.printf("%s\n", strings.Repeat("-", 35))
 			for _, cat := range module.AllCategories() {
-				_, _ = fmt.Fprintf(out, "%-25s %d\n", cat, counts[cat])
+				writer.printf("%-25s %d\n", cat, counts[cat])
 			}
-			return nil
+			return writer.err
 		},
 	}
 }
@@ -468,10 +469,23 @@ func buildVersion() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
 		Short: "Print version information",
-		Run: func(cmd *cobra.Command, args []string) {
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "MacNoise %s\n", version)
+		RunE: func(cmd *cobra.Command, args []string) error {
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "MacNoise %s\n", version)
+			return err
 		},
 	}
+}
+
+type textWriter struct {
+	out io.Writer
+	err error
+}
+
+func (w *textWriter) printf(format string, args ...any) {
+	if w.err != nil {
+		return
+	}
+	_, w.err = fmt.Fprintf(w.out, format, args...)
 }
 
 func parseParams(flags []string) (module.Params, error) {
