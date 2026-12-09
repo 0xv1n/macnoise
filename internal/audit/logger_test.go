@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -47,12 +48,46 @@ func readRecords(t *testing.T, path string) []Record {
 	return records
 }
 
-func TestNewLogger_CreatesFile(t *testing.T) {
+func TestNewLogger_CreatesOwnerOnlyFile(t *testing.T) {
+	originalUmask := syscall.Umask(0)
+	t.Cleanup(func() { syscall.Umask(originalUmask) })
+
 	l, path := newTestLogger(t)
 	defer l.Close()
 
-	if _, err := os.Stat(path); err != nil {
-		t.Errorf("audit file not created: %v", err)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat audit file: %v", err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Errorf("audit file permissions = %04o, want 0600", got)
+	}
+}
+
+func TestNewLogger_AppendsToExistingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	existing, err := json.Marshal(Record{Message: "existing record"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(existing, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	l, err := NewLogger(path, "test-version", "test-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.write(Record{Message: "new record"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	records := readRecords(t, path)
+	if len(records) != 2 || records[0].Message != "existing record" || records[1].Message != "new record" {
+		t.Fatalf("audit records = %#v, want existing and new records in order", records)
 	}
 }
 
