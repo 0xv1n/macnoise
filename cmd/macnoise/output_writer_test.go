@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,19 @@ import (
 
 	"github.com/spf13/cobra"
 )
+
+type failOnceWriter struct {
+	err    error
+	failed bool
+}
+
+func (w *failOnceWriter) Write(p []byte) (int, error) {
+	if !w.failed {
+		w.failed = true
+		return 0, w.err
+	}
+	return len(p), nil
+}
 
 func TestMetadataCommandsHonorConfiguredOutput(t *testing.T) {
 	format := globalFormat
@@ -42,6 +56,13 @@ func TestMetadataCommandsHonorConfiguredOutput(t *testing.T) {
 			}
 			if outputs[0].String() != outputs[1].String() {
 				t.Fatalf("output changed across executions: first=%q second=%q", outputs[0].String(), outputs[1].String())
+			}
+
+			writeErr := errors.New("write failed")
+			root.SetOut(&failOnceWriter{err: writeErr})
+			root.SetArgs(append([]string{tc.name}, tc.args...))
+			if err := root.Execute(); !errors.Is(err, writeErr) {
+				t.Fatalf("Execute error = %v, want %v", err, writeErr)
 			}
 		})
 	}
