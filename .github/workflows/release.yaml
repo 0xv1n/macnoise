@@ -28,6 +28,8 @@ jobs:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
+    env:
+      SCENARIO_BUNDLE: macnoise-starter-scenarios-${{ needs.release-please.outputs.tag_name }}.tar.gz
     permissions:
       contents: write
     steps:
@@ -47,11 +49,14 @@ jobs:
           GOBIN="$RUNNER_TEMP/bin" go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
           "$RUNNER_TEMP/bin/govulncheck" -mode=binary macnoise-darwin-amd64
           "$RUNNER_TEMP/bin/govulncheck" -mode=binary macnoise-darwin-arm64
+      - name: Package starter scenarios
+        run: tar -czf "$SCENARIO_BUNDLE" -T configs/scenarios/release-manifest.txt
       - name: Generate checksums
         run: |
           sha256sum macnoise-darwin-amd64 > macnoise-darwin-amd64.sha256
           sha256sum macnoise-darwin-arm64 > macnoise-darwin-arm64.sha256
-      - name: Attach binaries to the release
+          sha256sum "$SCENARIO_BUNDLE" > "$SCENARIO_BUNDLE.sha256"
+      - name: Attach release assets
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.release-please.outputs.tag_name }}
@@ -60,3 +65,5 @@ jobs:
             macnoise-darwin-amd64.sha256
             macnoise-darwin-arm64
             macnoise-darwin-arm64.sha256
+            ${{ env.SCENARIO_BUNDLE }}
+            ${{ env.SCENARIO_BUNDLE }}.sha256
