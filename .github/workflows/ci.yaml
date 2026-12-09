@@ -31,6 +31,17 @@ jobs:
       - name: govulncheck
         run: GOTOOLCHAIN=auto go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./...
 
+  test-minimum-go:
+    name: Minimum Go Version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.24.0'
+      - name: Run tests without a toolchain upgrade
+        run: GOTOOLCHAIN=local go test ./...
+
   test-unit:
     name: Unit Tests
     runs-on: ubuntu-latest
