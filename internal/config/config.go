@@ -1,6 +1,5 @@
 // Package config handles loading and validation of MacNoise configuration.
 // Values are read from a YAML file and layered on top of compiled-in defaults.
-// An absent or missing file silently returns defaults rather than an error.
 package config
 
 import (
@@ -29,16 +28,13 @@ func Defaults() Config {
 	}
 }
 
-// Load reads a YAML config from path (or returns Defaults if path is empty or the file is absent).
+// Load reads a YAML config from path, or returns Defaults if path is empty.
 func Load(path string) (Config, error) {
 	cfg := Defaults()
 	if path == "" {
 		return cfg, nil
 	}
 	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return cfg, nil
-	}
 	if err != nil {
 		return cfg, fmt.Errorf("config: read %s: %w", path, err)
 	}
