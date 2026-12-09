@@ -171,6 +171,40 @@ func writeScenarioFile(t *testing.T, dir, name, body string) string {
 	return path
 }
 
+func TestScenarioWorkspaceSetupFailureReturnsVersionedReport(t *testing.T) {
+	dir := t.TempDir()
+	badTempRoot := filepath.Join(dir, "not-a-directory")
+	if err := os.WriteFile(badTempRoot, []byte("blocked"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", badTempRoot)
+
+	path := writeScenarioFile(t, dir, "setup-failure.yaml", `version: 1
+name: setup failure
+steps:
+  - module: secret_source
+`)
+	report, err := runner.RunScenario(context.Background(), path, discardEvent, runner.Options{
+		Registry: flowRegistry(&artifactFlow{}, "secret_source"),
+	})
+	if err == nil {
+		t.Fatal("workspace setup unexpectedly succeeded")
+	}
+	if !strings.Contains(err.Error(), "create workspace") {
+		t.Fatalf("RunScenario error = %v, want workspace creation error", err)
+	}
+	wantSource, resolveErr := filepath.EvalSymlinks(path)
+	if resolveErr != nil {
+		t.Fatal(resolveErr)
+	}
+	if report.SchemaVersion != runner.ScenarioReportVersion || report.Scenario != "setup failure" || report.Source != wantSource || report.Status != "failed" {
+		t.Fatalf("setup failure report identity = %+v", report)
+	}
+	if report.StartedAt.IsZero() || report.FinishedAt.IsZero() || report.Error != err.Error() || report.Steps == nil || len(report.Steps) != 0 {
+		t.Fatalf("setup failure report is incomplete: %+v", report)
+	}
+}
+
 func TestScenarioDataflowWorkspaceAndReverseCleanup(t *testing.T) {
 	flow := &artifactFlow{}
 	registry := flowRegistry(flow, "flow_create", "flow_modify", "flow_archive")

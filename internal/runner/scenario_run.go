@@ -75,27 +75,47 @@ func RunScenario(ctx context.Context, path string, emit module.EventEmitter, opt
 // PrepareScenario has already captured the registry and scenario inputs.
 func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, opts Options) (report ScenarioReport, resultErr error) {
 	plan := p.plan
-
-	workspace, err := os.MkdirTemp("", "macnoise-scenario-")
-	if err != nil {
-		return ScenarioReport{}, fmt.Errorf("scenario: create workspace: %w", err)
-	}
-	if err := os.Chmod(workspace, 0o700); err != nil {
-		_ = os.RemoveAll(workspace)
-		return ScenarioReport{}, fmt.Errorf("scenario: secure workspace: %w", err)
-	}
-
 	start := time.Now().UTC()
 	report = ScenarioReport{
 		SchemaVersion: ScenarioReportVersion,
 		Scenario:      plan.scenario.Name,
 		Source:        plan.path,
 		RunID:         opts.RunID,
-		Workspace:     workspace,
 		StartedAt:     start,
 		Status:        "running",
 		Inputs:        reportInputs(plan),
+		Steps:         []ScenarioStepReport{},
 	}
+	defer func() {
+		report.FinishedAt = time.Now().UTC()
+		switch {
+		case errors.Is(resultErr, context.Canceled), errors.Is(resultErr, context.DeadlineExceeded):
+			report.Status = "interrupted"
+		case resultErr != nil:
+			report.Status = "failed"
+		case opts.DryRun:
+			report.Status = "previewed"
+		default:
+			report.Status = "passed"
+		}
+		if resultErr != nil {
+			report.Error = resultErr.Error()
+		}
+	}()
+
+	workspace, err := os.MkdirTemp("", "macnoise-scenario-")
+	if err != nil {
+		return report, fmt.Errorf("scenario: create workspace: %w", err)
+	}
+	if err := os.Chmod(workspace, 0o700); err != nil {
+		secureErr := fmt.Errorf("scenario: secure workspace: %w", err)
+		if removeErr := os.RemoveAll(workspace); removeErr != nil {
+			report.Workspace = workspace
+			secureErr = errors.Join(secureErr, fmt.Errorf("scenario: remove insecure workspace %s: %w", workspace, removeErr))
+		}
+		return report, secureErr
+	}
+	report.Workspace = workspace
 	fmt.Fprintf(os.Stderr, "Running scenario: %s\n", plan.scenario.Name)
 	if plan.scenario.Description != "" {
 		fmt.Fprintf(os.Stderr, "  %s\n", plan.scenario.Description)
@@ -140,20 +160,6 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 		resultErr = errors.Join(resultErr, opts.AuditLog.LogScenario(plan.scenario.Name, plan.path, data))
 	}
 
-	report.FinishedAt = time.Now().UTC()
-	switch {
-	case errors.Is(resultErr, context.Canceled), errors.Is(resultErr, context.DeadlineExceeded):
-		report.Status = "interrupted"
-	case resultErr != nil:
-		report.Status = "failed"
-	case opts.DryRun:
-		report.Status = "previewed"
-	default:
-		report.Status = "passed"
-	}
-	if resultErr != nil {
-		report.Error = resultErr.Error()
-	}
 	return report, resultErr
 }
 
