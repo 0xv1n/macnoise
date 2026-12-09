@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,14 +31,11 @@ func TestLoadEmptyPathReturnsDefaults(t *testing.T) {
 	}
 }
 
-func TestLoadMissingFileReturnsDefaults(t *testing.T) {
-	cfg, err := config.Load("/tmp/macnoise_nonexistent_config_xyz.yaml")
-	if err != nil {
-		t.Fatalf("unexpected error for missing file: %v", err)
-	}
-	defaults := config.Defaults()
-	if cfg.DefaultFormat != defaults.DefaultFormat {
-		t.Errorf("expected default format, got %q", cfg.DefaultFormat)
+func TestLoadMissingFileReturnsError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "missing.yaml")
+	_, err := config.Load(path)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Load error = %v, want missing-file error", err)
 	}
 }
 
