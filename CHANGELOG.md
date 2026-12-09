@@ -10,6 +10,23 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 > Conventional Commits PR titles - see CONTRIBUTING.md#versioning for the
 > required format. You no longer need to hand-edit this file.
 
+## [1.1.0](https://github.com/0xv1n/macnoise/compare/v1.0.1...v1.1.0) (2026-12-09)
+
+
+### Features
+
+* bundle starter scenarios with releases ([#121](https://github.com/0xv1n/macnoise/issues/121)) ([27f37ac](https://github.com/0xv1n/macnoise/commit/27f37acb193be24944fbf0f67c87357d07568e3d))
+* publish JSON contracts ([#123](https://github.com/0xv1n/macnoise/issues/123)) ([83d768d](https://github.com/0xv1n/macnoise/commit/83d768d3d512f4a82f80257d20a67d06ea93b81e))
+
+
+### Bug Fixes
+
+* complete scenario setup reports ([#118](https://github.com/0xv1n/macnoise/issues/118)) ([9895451](https://github.com/0xv1n/macnoise/commit/9895451541b52562ea1aef47b6f7befba6cdc220))
+* propagate metadata write errors ([#116](https://github.com/0xv1n/macnoise/issues/116)) ([61997a0](https://github.com/0xv1n/macnoise/commit/61997a0330db573ca95765bc7c43ccc75ab92584))
+* reject missing config files ([#115](https://github.com/0xv1n/macnoise/issues/115)) ([4123c8e](https://github.com/0xv1n/macnoise/commit/4123c8e194f596b0ca40aa7b8e5bf96e9c7c0cc6))
+* restrict audit log permissions ([#117](https://github.com/0xv1n/macnoise/issues/117)) ([c98a70c](https://github.com/0xv1n/macnoise/commit/c98a70c0ddfa7afe6e69138210690e0cb03c2b90))
+* scan release binaries before publishing ([#113](https://github.com/0xv1n/macnoise/issues/113)) ([e9fb724](https://github.com/0xv1n/macnoise/commit/e9fb72483886e7e289ba5aabe203cc3e93af5d8e))
+
 ## [1.0.1](https://github.com/0xv1n/macnoise/compare/v1.0.0...v1.0.1) (2026-10-29)
 
 
