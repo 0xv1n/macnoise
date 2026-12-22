@@ -56,7 +56,7 @@ The generated [module catalog](docs/module-catalog.md) lists every module, param
 | Category | Description |
 |----------|-------------|
 | [network](modules/network/README.md) | TCP and UDP traffic, HTTP, listeners, reverse shells, DNS, and TLS |
-| [process](modules/process/README.md) | Execution, signal delivery, dylib injection, Gatekeeper bypass, and osascript |
+| [process](modules/process/README.md) | Execution, signal delivery, dylib injection, Gatekeeper status checks, and osascript |
 | [file](modules/file/README.md) | Discovery, reads, copies, creation, modification, mode and ownership changes, deletion, renaming, archiving, hiding, and decoy encryption |
 | [tcc](modules/tcc/README.md) | Full Disk Access, Contacts, Accessibility, Screen Recording, Camera, and Microphone probes |
 | [credential](modules/credential/README.md) | Native credential-store access |
