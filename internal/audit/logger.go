@@ -227,7 +227,11 @@ func (l *Logger) LogScenario(name, path string, data LifecycleData) error {
 		dur = endMS - startMS
 	}
 
-	msg := fmt.Sprintf("Scenario %q: %d/%d steps passed", name, data.StepsPassed, data.TotalSteps)
+	verb := "passed"
+	if data.DryRun {
+		verb = "previewed"
+	}
+	msg := fmt.Sprintf("Scenario %q: %d/%d steps %s", name, data.StepsPassed, data.TotalSteps, verb)
 	if data.GenerateError != "" {
 		msg += ": " + data.GenerateError
 	}
@@ -256,6 +260,7 @@ func (l *Logger) LogScenario(name, path string, data LifecycleData) error {
 		Unmapped: ScenarioUnmappedData{
 			ScenarioName:  name,
 			ScenarioFile:  path,
+			DryRun:        data.DryRun,
 			StepsPassed:   data.StepsPassed,
 			StepsFailed:   data.StepsFailed,
 			TotalSteps:    data.TotalSteps,

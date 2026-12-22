@@ -132,6 +132,7 @@ type UnmappedData struct {
 type ScenarioUnmappedData struct {
 	ScenarioName  string `json:"scenario_name"`
 	ScenarioFile  string `json:"scenario_file"`
+	DryRun        bool   `json:"dry_run,omitempty"`
 	StepsPassed   int    `json:"steps_passed"`
 	StepsFailed   int    `json:"steps_failed"`
 	TotalSteps    int    `json:"total_steps"`
