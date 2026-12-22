@@ -40,7 +40,9 @@ func NormalizeEvent(info module.ModuleInfo, ev module.TelemetryEvent) (module.Te
 	ev.SchemaVersion = SchemaVersion
 	ev.Module = info.Name
 	ev.Category = string(info.Category)
-	ev.MITRE = append([]module.MITRE(nil), info.MITRE...)
+	if ev.MITRE == nil {
+		ev.MITRE = append([]module.MITRE(nil), info.MITRE...)
+	}
 	ev.ProcessContext = currentProcessContext()
 	return prepareEvent(ev)
 }

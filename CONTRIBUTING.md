@@ -36,6 +36,8 @@ Every event needs exactly one outcome and one typed subject:
 
 Use `module.File`, `Process`, `Network`, `Service`, or `Resource` for the subject. Mark secret-bearing parameters and outputs as sensitive. Managed logs must never receive their original values.
 
+Events inherit the module's ATT&CK mapping by default. Set `event.MITRE` to a specific mapping for one action, or to an empty non-nil slice for setup observations that do not exercise a technique; stdout and audit records use the event mapping.
+
 If a later scenario step needs a produced value, implement `module.OutputProvider`, declare it in `OutputSpecs()`, and publish it with `module.PublishOutput`. Use `module.WorkspaceFromContext(ctx)` only for invocation artifacts that must survive until scenario cleanup.
 
 Add portable unit tests for metadata, validation, failure classification, and ownership logic. Add `//go:build integration && darwin` tests for real macOS effects. A skipped root-only or GUI-only test is a stated coverage limit, not proof that the path works.

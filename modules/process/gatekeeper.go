@@ -54,6 +54,7 @@ func (p *procGatekeeper) Generate(ctx context.Context, params module.Params, emi
 	target, err := ownership.CreateFile(targetPath, []byte("macnoise gatekeeper test\n"), 0o644)
 	if err != nil {
 		ev := output.NewEvent(info, "test_file_create_fail", module.OutcomeError, module.File(targetPath), fmt.Sprintf("failed to create test file %s", targetPath))
+		ev.MITRE = []module.MITRE{}
 		ev = output.WithError(ev, err)
 		return errors.Join(err, emit(ev))
 	}
@@ -66,6 +67,7 @@ func (p *procGatekeeper) Generate(ctx context.Context, params module.Params, emi
 		quarantineVal = "0081;00000000;macnoise-" + runID + ";"
 	}
 	setEv := output.NewEvent(info, "xattr_quarantine_set", module.OutcomeError, module.File(targetPath), fmt.Sprintf("setting quarantine xattr on %s", targetPath))
+	setEv.MITRE = []module.MITRE{}
 	setResult, setErr := subprocess.Run(ctx, "xattr", "-w", "com.apple.quarantine", quarantineVal, targetPath)
 	if setErr != nil {
 		setEv = output.WithError(setEv, fmt.Errorf("%v: %s", setErr, setResult.Output))
@@ -95,6 +97,7 @@ func (p *procGatekeeper) Generate(ctx context.Context, params module.Params, emi
 	}
 
 	spctlEv := output.NewEvent(info, "spctl_status_check", module.OutcomeError, module.Process("spctl", "/usr/sbin/spctl", "spctl --status", 0), "checking Gatekeeper status via spctl --status")
+	spctlEv.MITRE = []module.MITRE{}
 	spctlResult, spctlErr := subprocess.Run(ctx, "spctl", "--status")
 	spctlEv.Subject.Process.PID = spctlResult.PID
 	if spctlErr != nil {

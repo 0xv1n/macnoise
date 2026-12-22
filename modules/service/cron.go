@@ -86,6 +86,7 @@ func (s *svcCron) Generate(ctx context.Context, params module.Params, emit modul
 	entry := fmt.Sprintf("%s %s %s", schedule, command, marker)
 
 	listEv := output.NewEvent(info, "cron_job_list", module.OutcomeError, module.Service("crontab", "user", ""), "listing current crontab entries")
+	listEv.MITRE = []module.MITRE{}
 	listOut, listErr := exec.CommandContext(ctx, "crontab", "-l").CombinedOutput()
 	existing, safe := classifyCrontabList(listOut, listErr)
 	if !safe {

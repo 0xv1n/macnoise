@@ -96,6 +96,7 @@ func (e *evadeMasquerade) Generate(ctx context.Context, params module.Params, em
 
 	copyEv := output.NewEvent(info, "masquerade_copy", module.OutcomeError, module.File(destPath),
 		fmt.Sprintf("copying %s to %s (masquerading as %q)", source, destPath, masqName))
+	copyEv.MITRE = info.MITRE[:1]
 	stagedBinary, err := copyExecutable(source, destPath)
 	if err != nil {
 		copyEv = output.WithError(copyEv, err)
@@ -116,6 +117,7 @@ func (e *evadeMasquerade) Generate(ctx context.Context, params module.Params, em
 	execEv := output.NewEvent(info, "masquerade_exec", module.OutcomeError,
 		module.Process(filepath.Base(destPath), destPath, destPath, 0),
 		fmt.Sprintf("executing %s under masquerading name %q", destPath, masqName))
+	execEv.MITRE = info.MITRE[1:2]
 	cmd := exec.CommandContext(ctx, destPath)
 	out, err := cmd.CombinedOutput()
 	if cmd.Process != nil {

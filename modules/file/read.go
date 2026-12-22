@@ -70,9 +70,11 @@ func (f *fileRead) Generate(ctx context.Context, params module.Params, emit modu
 		switch {
 		case os.IsNotExist(readErr):
 			ev = output.NewEvent(info, "file_probe", module.OutcomeIndeterminate, module.File(path), fmt.Sprintf("file not present: %s", path))
+			ev.MITRE = []module.MITRE{}
 			ev = output.WithDetails(ev, map[string]any{"path": path, "exists": false})
 		case errors.Is(readErr, errNotRegularFile):
 			ev = output.NewEvent(info, "file_probe", module.OutcomeIndeterminate, module.File(path), fmt.Sprintf("path is not a regular file: %s", path))
+			ev.MITRE = []module.MITRE{}
 			ev = output.WithDetails(ev, map[string]any{"path": path, "exists": true, "regular": false})
 		case os.IsPermission(readErr):
 			ev = output.NewEvent(info, "file_read", module.OutcomeDenied, module.File(path), fmt.Sprintf("file read denied: %s", path))

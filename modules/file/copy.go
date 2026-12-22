@@ -98,21 +98,25 @@ func (f *fileCopy) Generate(ctx context.Context, params module.Params, emit modu
 		switch {
 		case os.IsNotExist(copyErr):
 			ev := output.NewEvent(info, "file_read", module.OutcomeIndeterminate, module.File(source), fmt.Sprintf("copy source not present: %s", source))
+			ev.MITRE = []module.MITRE{}
 			ev = output.WithDetails(ev, map[string]any{"path": source, "exists": false})
 			resultErr = errors.Join(resultErr, emit(ev))
 			continue
 		case errors.Is(copyErr, errNotRegularFile):
 			ev := output.NewEvent(info, "file_read", module.OutcomeIndeterminate, module.File(source), fmt.Sprintf("copy source is not a regular file: %s", source))
+			ev.MITRE = []module.MITRE{}
 			ev = output.WithDetails(ev, map[string]any{"path": source, "exists": true, "regular": false})
 			resultErr = errors.Join(resultErr, emit(ev))
 			continue
 		case os.IsPermission(copyErr) && !errors.Is(copyErr, errCopyDestination):
 			ev := output.NewEvent(info, "file_read", module.OutcomeDenied, module.File(source), fmt.Sprintf("copy source read denied: %s", source))
+			ev.MITRE = info.MITRE[:1]
 			ev = output.WithOutcome(ev, module.OutcomeDenied, copyErr)
 			resultErr = errors.Join(resultErr, emit(ev))
 			continue
 		case copyErr != nil:
 			ev := output.NewEvent(info, "file_copy", module.OutcomeError, module.File(destination), fmt.Sprintf("copy failed: %s to %s", source, destination))
+			ev.MITRE = info.MITRE[1:2]
 			ev = output.WithError(ev, copyErr)
 			resultErr = errors.Join(resultErr, copyErr, emit(ev))
 			continue
@@ -120,8 +124,10 @@ func (f *fileCopy) Generate(ctx context.Context, params module.Params, emit modu
 
 		f.files = append(f.files, owned)
 		readEvent := output.NewEvent(info, "file_read", module.OutcomeExecuted, module.File(source), fmt.Sprintf("read %s (%d bytes)", source, n))
+		readEvent.MITRE = info.MITRE[:1]
 		readEvent = output.WithDetails(readEvent, map[string]any{"path": source, "bytes_read": n})
 		copyEvent := output.NewEvent(info, "file_copy", module.OutcomeExecuted, module.File(destination), fmt.Sprintf("copied %s to %s", source, destination))
+		copyEvent.MITRE = info.MITRE[1:2]
 		copyEvent = output.WithDetails(copyEvent, map[string]any{"source_path": source, "destination_path": destination, "bytes_copied": n})
 		resultErr = errors.Join(resultErr, emit(readEvent), emit(copyEvent))
 	}

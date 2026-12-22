@@ -170,6 +170,7 @@ func (c *credKeychain) Generate(ctx context.Context, params module.Params, emit 
 	listPaths := parseKeychainPaths(listResult.Output)
 	listOutcome := keychainCommandOutcome(listErr, string(listResult.Output))
 	listEv := output.NewEvent(info, "keychain_list", listOutcome, module.Resource("keychain", "user search list", ""), "listing configured user keychains")
+	listEv.MITRE = []module.MITRE{}
 	listEv = output.WithDetails(listEv, map[string]any{"paths": listPaths, "count": len(listPaths)})
 	if listErr != nil {
 		listEv = output.WithOutcome(listEv, listOutcome, fmt.Errorf("security list-keychains: %w: %s", listErr, strings.TrimSpace(string(listResult.Output))))
@@ -190,7 +191,9 @@ func (c *credKeychain) Generate(ctx context.Context, params module.Params, emit 
 			{"keychain_unlock_attempt", "unlock"},
 			{"keychain_dump_attempt", "dump"},
 		} {
-			if emitErr := emit(keychainObservation(info, spec.eventType, spec.action, "", module.OutcomeIndeterminate, nil, "")); emitErr != nil {
+			observation := keychainObservation(info, spec.eventType, spec.action, "", module.OutcomeIndeterminate, nil, "")
+			observation.MITRE = []module.MITRE{}
+			if emitErr := emit(observation); emitErr != nil {
 				return emitErr
 			}
 		}
@@ -202,7 +205,9 @@ func (c *credKeychain) Generate(ctx context.Context, params module.Params, emit 
 				{"keychain_unlock_attempt", "unlock"},
 				{"keychain_dump_attempt", "dump"},
 			} {
-				if emitErr := emit(keychainObservation(info, spec.eventType, spec.action, keychainPath, module.OutcomeIndeterminate, nil, "")); emitErr != nil {
+				observation := keychainObservation(info, spec.eventType, spec.action, keychainPath, module.OutcomeIndeterminate, nil, "")
+				observation.MITRE = []module.MITRE{}
+				if emitErr := emit(observation); emitErr != nil {
 					return emitErr
 				}
 			}

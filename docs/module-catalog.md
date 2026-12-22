@@ -657,7 +657,7 @@ Creates a plist file using howett.net/plist to generate plist write telemetry
 | Minimum macOS | `10.10` |
 | Tags | `plist`, `create`, `file` |
 | Event types | `plist_create`, `plist_create_launchagent` |
-| ATT&CK | [T1543](https://attack.mitre.org/techniques/T1543/) Create or Modify System Process<br>[T1543.001](https://attack.mitre.org/techniques/T1543/001/) Create or Modify System Process: Launch Agent |
+| ATT&CK | - |
 
 #### Parameters
 
@@ -679,7 +679,7 @@ Modifies a user defaults plist key via 'defaults write' to generate plist write 
 | Minimum macOS | `10.10` |
 | Tags | `plist`, `modify`, `defaults` |
 | Event types | `plist_read_prior`, `plist_modify` |
-| ATT&CK | [T1543](https://attack.mitre.org/techniques/T1543/) Create or Modify System Process |
+| ATT&CK | - |
 
 #### Parameters
 
