@@ -4,6 +4,7 @@ package credential
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -35,6 +36,34 @@ func TestKeychainGenerateAbsentTargetIsIndeterminate(t *testing.T) {
 		}
 		if index > 0 && ev.Outcome != module.OutcomeIndeterminate {
 			t.Errorf("%s outcome = %q, want indeterminate", ev.EventType, ev.Outcome)
+		}
+		if len(ev.MITRE) != 0 {
+			t.Errorf("%s claims ATT&CK without an action: %+v", ev.EventType, ev.MITRE)
+		}
+	}
+}
+
+func TestKeychainGenerateNoConfiguredTargetHasNoTechnique(t *testing.T) {
+	bin := t.TempDir()
+	stub := filepath.Join(bin, "security")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	var events []module.TelemetryEvent
+	err := (&credKeychain{}).Generate(context.Background(), nil, func(ev module.TelemetryEvent) error {
+		events = append(events, ev)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 3 {
+		t.Fatalf("events = %+v, want list and two unattempted actions", events)
+	}
+	for _, ev := range events {
+		if len(ev.MITRE) != 0 {
+			t.Errorf("%s claims ATT&CK without an action: %+v", ev.EventType, ev.MITRE)
 		}
 	}
 }

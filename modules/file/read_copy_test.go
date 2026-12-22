@@ -29,6 +29,9 @@ func TestFileReadPublishesOnlySuccessfulLiteralPaths(t *testing.T) {
 	if len(events) != 2 || events[0].Outcome != module.OutcomeExecuted || events[1].Outcome != module.OutcomeIndeterminate {
 		t.Fatalf("events = %+v", events)
 	}
+	if len(events[1].MITRE) != 0 {
+		t.Errorf("absent file probe claims ATT&CK techniques: %+v", events[1].MITRE)
+	}
 }
 
 func TestFileCopyCleanupRefusesLaterChanges(t *testing.T) {
@@ -37,8 +40,16 @@ func TestFileCopyCleanupRefusesLaterChanges(t *testing.T) {
 	destinationDir := filepath.Join(t.TempDir(), "stage")
 	ctx, outputs := outputContext()
 	f := &fileCopy{}
-	if err := f.Generate(ctx, module.Params{"source_paths": []string{source}, "destination_dir": destinationDir}, noopEmit); err != nil {
+	var events []module.TelemetryEvent
+	if err := f.Generate(ctx, module.Params{"source_paths": []string{source}, "destination_dir": destinationDir}, func(ev module.TelemetryEvent) error {
+		events = append(events, ev)
+		return nil
+	}); err != nil {
 		t.Fatal(err)
+	}
+	if len(events) != 2 || len(events[0].MITRE) != 1 || events[0].MITRE[0].Technique != "T1005" ||
+		len(events[1].MITRE) != 1 || events[1].MITRE[0].Technique != "T1074" || events[1].MITRE[0].SubTech != ".001" {
+		t.Fatalf("read/copy MITRE = %+v / %+v", events[0].MITRE, events[1].MITRE)
 	}
 	copied := outputs["paths"].([]string)[0]
 	if err := os.WriteFile(copied, []byte("later change"), 0o600); err != nil {
@@ -49,6 +60,38 @@ func TestFileCopyCleanupRefusesLaterChanges(t *testing.T) {
 	}
 	if data, err := os.ReadFile(copied); err != nil || string(data) != "later change" {
 		t.Fatalf("later change was not preserved: data=%q err=%v", data, err)
+	}
+}
+
+func TestFileCopyAbsentSourceHasNoTechnique(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		path string
+	}{
+		{name: "missing", path: filepath.Join(t.TempDir(), "missing.txt")},
+		{name: "directory", path: t.TempDir()},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fileCopy{}
+			ctx, _ := outputContext()
+			var events []module.TelemetryEvent
+			err := f.Generate(ctx, module.Params{
+				"source_paths":    []string{tt.path},
+				"destination_dir": filepath.Join(t.TempDir(), "stage"),
+			}, func(ev module.TelemetryEvent) error {
+				events = append(events, ev)
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(events) != 1 || events[0].EventType != "file_read" || events[0].Outcome != module.OutcomeIndeterminate || len(events[0].MITRE) != 0 {
+				t.Fatalf("events = %+v, want unclaimed source probe", events)
+			}
+			if err := f.Cleanup(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 

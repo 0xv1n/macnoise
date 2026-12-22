@@ -44,6 +44,9 @@ func TestPlistCreate_GenerateAndCleanup(t *testing.T) {
 		}
 		if ev.EventType == "plist_create" && ev.Outcome == module.OutcomeExecuted {
 			sawSuccess = true
+			if len(ev.MITRE) != 0 {
+				t.Errorf("bundle plist event claims ATT&CK techniques: %+v", ev.MITRE)
+			}
 		}
 	}
 	if !sawSuccess {
@@ -98,5 +101,8 @@ func TestPlistCreate_LaunchAgentMode(t *testing.T) {
 	}
 	if !slices.Contains(p.Info().EventTypes, events[0].EventType) {
 		t.Fatalf("emitted event type %q is not declared", events[0].EventType)
+	}
+	if len(events[0].MITRE) != 0 {
+		t.Fatalf("uninstalled LaunchAgent plist claims ATT&CK techniques: %+v", events[0].MITRE)
 	}
 }
