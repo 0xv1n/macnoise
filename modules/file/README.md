@@ -1,6 +1,6 @@
 # file
 
-Bounded file discovery, literal file operations, owned-decoy deletion and renaming, archiving, hiding, and decoy encryption.
+Bounded file discovery, literal file operations, owned-decoy deletion and renaming, metadata changes, archiving, hiding, and decoy encryption.
 
 ## Modules
 
@@ -12,6 +12,13 @@ Creates a unique private decoy in `work_dir`, sets its mode from 0600 to the req
 
 ```bash
 macnoise run file_chmod --param mode=0755
+```
+
+### `file_chown`
+Creates a private decoy and changes its owner or group with `fchown`, recording the observed IDs. By default, it chooses another group the current user belongs to, so it can produce a real change without administrator privileges. Use `uid` or `gid` for a specific target; permission refusals are denied and unchanged IDs are indeterminate. Cleanup removes only the unchanged decoy and preserves later ownership changes. Maps to T1222.002.
+
+```bash
+macnoise run file_chown
 ```
 
 ### `file_modify`

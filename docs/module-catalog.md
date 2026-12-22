@@ -6,7 +6,7 @@ This reference is generated from the module registry. Use `macnoise info <module
 
 - [network](#network) (7)
 - [process](#process) (5)
-- [file](#file) (11)
+- [file](#file) (12)
 - [tcc](#tcc) (4)
 - [service](#service) (6)
 - [plist](#plist) (2)
@@ -329,6 +329,32 @@ Sets the mode of a newly created decoy file
 |---|---|---|---|
 | `path` | `path` | no | Concrete decoy path whose mode was set |
 | `mode` | `string` | no | Observed permission mode after the change |
+
+### `file_chown`
+
+Changes the owner or group of a newly created decoy file
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `file`, `chown`, `ownership` |
+| Event types | `file_chown` |
+| ATT&CK | [T1222.002](https://attack.mitre.org/techniques/T1222/002/) File and Directory Permissions Modification: Linux and Mac Permissions |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `base_dir` | `path` | yes | no | `"/tmp"` | `"/var/tmp"` | - | Parent for a private decoy directory |
+| `uid` | `integer` | no | no | `-1` | `0` | min -1 | New owner ID (-1 preserves the current owner) |
+| `gid` | `integer` | no | no | `-1` | `12` | min -1 | New group ID (-1 chooses a different group when uid is also -1) |
+
+#### Outputs
+
+| Name | Type | Sensitive | Description |
+|---|---|---|---|
+| `path` | `path` | no | Concrete decoy path used for the ownership action |
 
 ### `file_copy`
 
