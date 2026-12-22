@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>MacNoise</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.0xv1n.macnoise</string>
+	<key>NSCameraUsageDescription</key>
+	<string>MacNoise requests camera access to generate TCC permission telemetry during authorized testing.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>MacNoise requests microphone access to generate TCC permission telemetry during authorized testing.</string>
+</dict>
+</plist>

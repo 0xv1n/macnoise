@@ -41,8 +41,7 @@ func (t *tccScreenRecording) CheckPrereqs(ctx context.Context, params module.Par
 // the command-line screencapture exits 0 and writes a valid image whether or
 // not Screen Recording is granted, because the desktop is always capturable
 // while other apps' windows are silently excluded. There is no exit code,
-// stderr, or output that reveals the grant, and determining it would need the
-// CGPreflightScreenCaptureAccess API via cgo, which this pure-Go tool avoids.
+// stderr, or output that reveals the grant.
 //
 // So the module reports what it can honestly observe: the capture attempt ran
 // (executed) - which is itself the telemetry a detection keys on, a process

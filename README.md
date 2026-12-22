@@ -19,13 +19,13 @@ MacNoise is intended for **authorized** security testing on systems you own or h
 
 ## Quick start
 
-Build from a checkout with Go 1.24 or later and Make:
+Build on macOS from a checkout with Go 1.24 or later, Make, and the Xcode Command Line Tools:
 
 ```bash
 make build
 ```
 
-Run the binary on macOS. To cross-compile, use `make build-amd64` for Intel Macs, `make build-arm64` for Apple silicon, or `make release` for both.
+The macOS build links AVFoundation and embeds the Camera and Microphone permission descriptions. Use `make build-amd64` for Intel Macs, `make build-arm64` for Apple silicon, or `make release` for both architectures.
 
 List modules and inspect the one you want to run:
 

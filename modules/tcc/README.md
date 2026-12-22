@@ -1,6 +1,6 @@
 # tcc
 
-TCC permission probes covering Full Disk Access, Contacts, Accessibility, and Screen Recording. Catalog metadata names the exact permission each probe exercises.
+TCC permission probes covering Full Disk Access, Contacts, Accessibility, Screen Recording, Camera, and Microphone. Catalog metadata names the exact permission each probe exercises.
 
 ## Modules
 
@@ -18,6 +18,9 @@ Reads UI elements through System Events via `osascript`, which requires the Acce
 ### `tcc_screen_recording`
 Runs `screencapture` to a temp file, records the byte count, and deletes the file — the contents are never read or emitted. Emits `screen_capture_attempt`. Maps to T1113.
 
-Unlike the other TCC probes this is **not** a granted/denied classifier: command-line `screencapture` exits 0 and writes a valid image whether or not Screen Recording is granted (the desktop is always capturable, other apps' windows are silently excluded), and no CLI signal reveals the grant. Determining it would need `CGPreflightScreenCaptureAccess` via cgo, which this pure-Go tool avoids. So the module honestly reports only `executed` (the capture ran — itself the telemetry a detection keys on) or `indeterminate` (no display/GUI to attempt it), with `permission: indeterminate` in the details. It never fabricates a verdict it cannot determine.
+Unlike the other TCC probes this is **not** a granted/denied classifier: command-line `screencapture` exits 0 and writes a valid image whether or not Screen Recording is granted (the desktop is always capturable, other apps' windows are silently excluded), and no CLI signal reveals the grant. So the module reports only `executed` (the capture ran) or `indeterminate` (no display/GUI to attempt it), with `permission: indeterminate` in the details.
 
-Both modules need a GUI (Aqua) session; over ssh or on a headless runner they report `indeterminate` rather than failing.
+### `tcc_camera` and `tcc_microphone`
+Use AVFoundation in the MacNoise process to check Camera or Microphone authorization. If permission is not determined, they request it by default, which can show a macOS dialog. Use `--param request_access=false` to check status without a dialog. An existing grant reports `executed`, an existing denial or restriction reports `denied`, and an undecided status without a request reports `indeterminate`. A first-time request reports the user's resulting decision. These modules request permission; they do not capture image or audio data.
+
+Build with `make build` on macOS. Its embedded Info.plist has the required usage descriptions. A binary built without them cannot safely request these permissions. Run first-time requests in a GUI (Aqua) session; an ssh session cannot provide the dialog. The request respects the command timeout and has a 60-second cap, though macOS may leave its permission dialog open after MacNoise exits.
