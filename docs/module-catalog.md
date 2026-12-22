@@ -946,7 +946,7 @@ Attempts to dump a configured user keychain
 
 ### `cred_keychain_list`
 
-Lists configured user keychains
+Lists configured user keychains and selects one target path
 
 | Metadata | Value |
 |---|---|
@@ -955,6 +955,18 @@ Lists configured user keychains
 | Tags | `credentials`, `keychain`, `security`, `discovery` |
 | Event types | `keychain_list` |
 | ATT&CK | - |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `keychain_path` | `path` | no | no | - | `"/tmp/macnoise-demo.keychain-db"` | - | Optional literal target path (otherwise selects the configured user keychain) |
+
+#### Outputs
+
+| Name | Type | Sensitive | Description |
+|---|---|---|---|
+| `target_path` | `path` | no | Selected keychain path, empty when none is configured |
 
 ### `cred_keychain_unlock`
 

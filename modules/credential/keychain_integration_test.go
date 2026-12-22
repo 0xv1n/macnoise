@@ -4,9 +4,11 @@ package credential
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/0xv1n/macnoise/pkg/module"
 )
@@ -14,7 +16,8 @@ import (
 func captureKeychainEvent(t *testing.T, gen module.Generator, params module.Params) (module.TelemetryEvent, error) {
 	t.Helper()
 	var events []module.TelemetryEvent
-	err := gen.Generate(context.Background(), params, func(ev module.TelemetryEvent) error {
+	ctx := module.ContextWithOutputSink(context.Background(), func(string, any) error { return nil })
+	err := gen.Generate(ctx, params, func(ev module.TelemetryEvent) error {
 		events = append(events, ev)
 		return nil
 	})
@@ -24,13 +27,89 @@ func captureKeychainEvent(t *testing.T, gen module.Generator, params module.Para
 	return events[0], err
 }
 
-func installSecurityStub(t *testing.T, script string) {
+func installSecurityStub(t *testing.T, script string) string {
 	t.Helper()
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "security"), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+	path := filepath.Join(bin, "security")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
+	return path
+}
+
+func TestKeychainPostPrereqLaunchFailureEmitsNoAttempt(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "sample.keychain-db")
+	if err := os.WriteFile(target, []byte("synthetic"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, gen := range []module.Generator{&credKeychainList{}, &credKeychainAction{action: "unlock"}, &credKeychainAction{action: "dump"}} {
+		t.Run(gen.Info().Name, func(t *testing.T) {
+			stub := installSecurityStub(t, "exit 0\n")
+			params := module.Params{"keychain_path": target}
+			if gen.Info().Name == "cred_keychain_list" {
+				params = nil
+			}
+			if err := gen.CheckPrereqs(context.Background(), params); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(stub); err != nil {
+				t.Fatal(err)
+			}
+			var events []module.TelemetryEvent
+			err := gen.Generate(context.Background(), params, func(ev module.TelemetryEvent) error {
+				events = append(events, ev)
+				return nil
+			})
+			if err == nil || len(events) != 0 {
+				t.Fatalf("post-prereq launch failure: err=%v events=%+v", err, events)
+			}
+		})
+	}
+}
+
+func TestKeychainCanceledAfterLaunchEmitsIndeterminate(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "sample.keychain-db")
+	if err := os.WriteFile(target, []byte("synthetic"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, gen := range []module.Generator{&credKeychainList{}, &credKeychainAction{action: "unlock"}, &credKeychainAction{action: "dump"}} {
+		t.Run(gen.Info().Name, func(t *testing.T) {
+			started := filepath.Join(t.TempDir(), "started")
+			t.Setenv("KC_STARTED", started)
+			installSecurityStub(t, "printf started > \"$KC_STARTED\"\n/bin/sleep 10\n")
+			params := module.Params{"keychain_path": target}
+			if gen.Info().Name == "cred_keychain_list" {
+				params = nil
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var events []module.TelemetryEvent
+			done := make(chan error, 1)
+			go func() {
+				done <- gen.Generate(ctx, params, func(ev module.TelemetryEvent) error {
+					events = append(events, ev)
+					return nil
+				})
+			}()
+			deadline := time.Now().Add(3 * time.Second)
+			for {
+				if _, err := os.Stat(started); err == nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					cancel()
+					t.Fatal("security stub did not launch")
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			cancel()
+			err := <-done
+			if !errors.Is(err, context.Canceled) || len(events) != 1 || events[0].Outcome != module.OutcomeIndeterminate {
+				t.Fatalf("canceled run: err=%v events=%+v", err, events)
+			}
+		})
+	}
 }
 
 func TestKeychainAbsentTargetDoesNotEmitAttempt(t *testing.T) {

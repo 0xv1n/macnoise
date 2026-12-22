@@ -13,16 +13,20 @@ inputs:
     default: ""
 
 steps:
-  - module: cred_keychain_list
+  - id: keychains
+    module: cred_keychain_list
+    params:
+      keychain_path:
+        input: keychain_path
 
   - module: cred_keychain_unlock
     params:
       keychain_path:
-        input: keychain_path
+        output: keychains.target_path
       password:
         input: password
 
   - module: cred_keychain_dump
     params:
       keychain_path:
-        input: keychain_path
+        output: keychains.target_path

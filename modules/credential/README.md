@@ -6,7 +6,7 @@ Native credential-store operations that report the observed command result witho
 
 ### `cred_keychain_list`
 
-Runs `security list-keychains -d user` and reports the configured search list. Listing alone makes no credential access claim.
+Runs `security list-keychains -d user` and reports the configured search list. It publishes one selected target path for scenarios, using the configured default unless `keychain_path` is supplied. Listing alone makes no credential access claim.
 
 ### `cred_keychain_unlock`
 
@@ -18,7 +18,7 @@ Uses the same target selection, then runs `security dump-keychain` only when a t
 
 Unlock and dump attempts map to T1555.001. Target checks carry no ATT&CK technique. Keychain access control is separate from TCC, so these modules require no TCC privilege.
 
-Run the composed stock scenario to list, unlock, and dump in order:
+Run the composed stock scenario to list, unlock, and dump one concrete keychain in order:
 
 ```bash
 macnoise scenario configs/scenarios/keychain_access.yaml --dry-run

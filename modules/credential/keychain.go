@@ -86,10 +86,7 @@ func inspectKeychain(path string) (string, module.Outcome, error) {
 	}
 }
 
-func resolveKeychainPath(ctx context.Context, explicit string) (string, module.Outcome, error) {
-	if explicit != "" {
-		return inspectKeychain(explicit)
-	}
+func resolveDefaultKeychain(ctx context.Context, listed []string) (string, module.Outcome, error) {
 	var defaultErr error
 	var defaultOutcome module.Outcome
 	result, err := subprocess.Run(ctx, "security", "default-keychain", "-d", "user")
@@ -108,21 +105,23 @@ func resolveKeychainPath(ctx context.Context, explicit string) (string, module.O
 		}
 	}
 
-	listResult, listErr := subprocess.Run(ctx, "security", "list-keychains", "-d", "user")
-	if ctx.Err() != nil {
-		return "", module.OutcomeIndeterminate, ctx.Err()
+	if listed == nil {
+		listResult, listErr := subprocess.Run(ctx, "security", "list-keychains", "-d", "user")
+		if ctx.Err() != nil {
+			return "", module.OutcomeIndeterminate, ctx.Err()
+		}
+		if listErr != nil {
+			return "", keychainCommandOutcome(listErr, string(listResult.Output)), keychainCommandError("list-keychains", listErr, listResult.Output)
+		}
+		listed = parseKeychainPaths(listResult.Output)
 	}
-	if listErr != nil {
-		return "", keychainCommandOutcome(listErr, string(listResult.Output)), keychainCommandError("list-keychains", listErr, listResult.Output)
-	}
-	paths := parseKeychainPaths(listResult.Output)
-	for _, path := range paths {
+	for _, path := range listed {
 		if _, statErr := os.Stat(path); statErr == nil {
 			return path, module.OutcomeExecuted, nil
 		}
 	}
-	if len(paths) > 0 {
-		return inspectKeychain(paths[0])
+	if len(listed) > 0 {
+		return inspectKeychain(listed[0])
 	}
 	if defaultOutcome == module.OutcomeDenied {
 		return "", defaultOutcome, defaultErr
@@ -150,6 +149,9 @@ func keychainAttemptEvent(info module.ModuleInfo, action, path string, outcome m
 	details := map[string]any{"path": path, "result": string(outcome)}
 	if outcome == module.OutcomeIndeterminate {
 		details["reason"] = "absent"
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			details["reason"] = "interrupted"
+		}
 	}
 	if commandOutput != "" && outcome != module.OutcomeExecuted {
 		details["output"] = commandOutput

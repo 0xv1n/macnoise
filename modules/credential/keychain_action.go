@@ -2,6 +2,7 @@ package credential
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -56,7 +57,14 @@ func (c *credKeychainAction) Generate(ctx context.Context, params module.Params,
 		return err
 	}
 	info := c.Info()
-	path, targetOutcome, targetErr := resolveKeychainPath(ctx, params.String("keychain_path", ""))
+	var path string
+	var targetOutcome module.Outcome
+	var targetErr error
+	if _, provided := params["keychain_path"]; provided {
+		path, targetOutcome, targetErr = inspectKeychain(params.String("keychain_path", ""))
+	} else {
+		path, targetOutcome, targetErr = resolveDefaultKeychain(ctx, nil)
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -75,10 +83,13 @@ func (c *credKeychainAction) Generate(ctx context.Context, params module.Params,
 		args = []string{"unlock-keychain", "-p", params.String("password", ""), path}
 	}
 	result, runErr := subprocess.Run(ctx, "security", args...)
-	if err := ctx.Err(); err != nil {
-		return err
+	if result.PID == 0 {
+		return keychainCommandError(args[0], runErr, result.Output)
 	}
 	commandOutput := strings.TrimSpace(string(result.Output))
+	if err := ctx.Err(); err != nil {
+		return errors.Join(err, emit(keychainAttemptEvent(info, c.action, path, module.OutcomeIndeterminate, err, commandOutput)))
+	}
 	outcome := keychainCommandOutcome(runErr, commandOutput)
 	var observationErr error
 	if runErr != nil {
