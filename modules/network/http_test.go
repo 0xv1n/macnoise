@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -65,6 +67,52 @@ func TestHTTPGenerate_PerformsExactRequest(t *testing.T) {
 	}
 	if events[0].Details["status_code"] != http.StatusAccepted || events[0].Details["request_bytes"] != len("decoy payload") {
 		t.Errorf("event details = %+v", events[0].Details)
+	}
+}
+
+func TestHTTPGenerate_PostsFileBytes(t *testing.T) {
+	want := []byte{0x50, 0x4b, 0x03, 0x04, 0x00, 0xff}
+	path := filepath.Join(t.TempDir(), "payload.zip")
+	if err := os.WriteFile(path, want, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	received := make(chan []byte, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		body, err := io.ReadAll(request.Body)
+		if err != nil {
+			t.Errorf("read request body: %v", err)
+		}
+		received <- body
+	}))
+	defer server.Close()
+
+	var events []module.TelemetryEvent
+	err := (&netHTTP{}).Generate(context.Background(), module.Params{
+		"target": server.URL, "method": http.MethodPost, "body_file": path,
+	}, captureNetworkEvents(&events))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := <-received; !slices.Equal(got, want) {
+		t.Fatalf("HTTP body = %v, want archive bytes %v", got, want)
+	}
+	if len(events) != 1 || events[0].Details["request_bytes"] != len(want) {
+		t.Fatalf("events = %+v, want transmitted byte count %d", events, len(want))
+	}
+}
+
+func TestHTTPGenerate_MissingBodyFileStopsBeforeRequest(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		requests.Add(1)
+	}))
+	defer server.Close()
+	var events []module.TelemetryEvent
+	err := (&netHTTP{}).Generate(context.Background(), module.Params{
+		"target": server.URL, "method": http.MethodPost, "body_file": filepath.Join(t.TempDir(), "missing.zip"),
+	}, captureNetworkEvents(&events))
+	if !errors.Is(err, os.ErrNotExist) || requests.Load() != 0 || len(events) != 0 {
+		t.Fatalf("Generate = %v, requests = %d, events = %+v; want file error before request", err, requests.Load(), events)
 	}
 }
 
@@ -195,5 +243,8 @@ func TestHTTPValidateParams(t *testing.T) {
 	}
 	if err := mod.ValidateParams(module.Params{"target": "https://example.com", "method": "PATCH"}); err == nil {
 		t.Error("ValidateParams accepted PATCH")
+	}
+	if err := mod.ValidateParams(module.Params{"body": "literal", "body_file": "/tmp/payload.zip"}); err == nil {
+		t.Error("ValidateParams accepted both body sources")
 	}
 }
