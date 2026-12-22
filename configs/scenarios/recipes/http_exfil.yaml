@@ -1,6 +1,6 @@
 version: 1
 name: HTTP Exfiltration Recipe
-description: Sends a synthetic payload through the generic HTTP primitive
+description: Sends a literal or file-backed payload through the generic HTTP primitive
 on_error: stop
 
 inputs:
@@ -11,6 +11,9 @@ inputs:
     type: string
     sensitive: true
     default: macnoise synthetic exfiltration payload
+  body_file:
+    type: path
+    default: ""
   content_type:
     type: string
     default: application/octet-stream
@@ -25,5 +28,7 @@ steps:
       method: POST
       body:
         input: body
+      body_file:
+        input: body_file
       content_type:
         input: content_type

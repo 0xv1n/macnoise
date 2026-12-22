@@ -30,7 +30,7 @@ description: |
 
   MITRE ATT&CK coverage:
     T1204.002  User Execution: Malicious File
-    T1548.001  Abuse Elevation Control: Setuid/Gatekeeper bypass
+    T1553.001  Subvert Trust Controls: Gatekeeper Bypass
     T1059.002  AppleScript (osascript)
     T1059.004  Unix Shell
     T1027      Obfuscated Files or Information (XOR key 0x91)
@@ -64,26 +64,15 @@ inputs:
 # ──────────────────────────────────────────────────────────────────────────────
 # PHASE 1 — INITIAL ACCESS & GATEKEEPER BYPASS
 #
-# The trojanized .dmg contains a hidden Mach-O binary and a bash wrapper.
-# The wrapper strips the macOS quarantine extended attribute (com.apple.quarantine)
-# and sets the executable bit before running the main binary, bypassing Gatekeeper
-# without requiring a kernel exploit. This pattern is consistent across all AMOS
-# variants from 2023 through 2026.
+# The Gatekeeper primitive creates a decoy file, strips its quarantine xattr,
+# and checks spctl status. It does not execute a Mach-O payload.
 # ──────────────────────────────────────────────────────────────────────────────
 steps:
-  # T1548.001 — strip com.apple.quarantine xattr to bypass Gatekeeper
+  # T1553.001 - strip com.apple.quarantine xattr to bypass Gatekeeper
   # AMOS bash wrapper runs: xattr -cr ./.Installer before executing; also checks spctl --status
   - module: proc_gatekeeper
     params:
       target_path: /tmp/macnoise_amos
-
-  # T1548.001 / T1204.002 — set executable bit on hidden Mach-O binary
-  - module: proc_exec
-    params:
-      executable: /bin/sh
-      args:
-        - -c
-        - "chmod +x /tmp/macnoise_amos 2>/dev/null || true"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # PHASE 2 — DEFENSE EVASION
@@ -329,14 +318,14 @@ steps:
 # PHASE 8 — ARCHIVE & EXFILTRATION
 #
 # From April 2024 onwards, AMOS zips the entire staging directory before
-# transmission rather than sending individual files. The archive is base64-encoded
-# and sent via HTTP POST to /joinsystem on the C2 server (unencrypted in early
-# variants, raw HTTPS socket in later variants). Documented POST parameters:
+# transmission rather than sending individual files. Real samples base64-encode
+# the archive and send it via HTTP POST to /joinsystem. Documented POST parameters:
 #   BuildID = "2" (or "ppi" in PPI-distributed samples)
 #   user    = operator username (e.g., "Vulkan3000")
 #   B64     = base64-encoded ZIP payload
 # Known C2 IPs: 193.233.132.188, 46.101.104.172 (Picus Security, 2024)
-# After exfiltration, the staging directory and ZIP are deleted.
+# This scenario posts the actual ZIP bytes to a local endpoint. It does not
+# reproduce the form fields. Cleanup removes the staging directory and ZIP.
 # ──────────────────────────────────────────────────────────────────────────────
 
   # T1560.001 - zip the connected staging directory into a single archive
@@ -353,12 +342,14 @@ steps:
     params:
       domains: "update.example.com,cdn.example.net,telemetry.example.org"
 
-  # T1041 — HTTP POST base64-encoded ZIP to /joinsystem endpoint on C2
+  # T1041 - HTTP POST the created ZIP to the local /joinsystem endpoint
   - id: exfiltration
     include: recipes/http_exfil.yaml
     inputs:
       target: http://127.0.0.1:8080/joinsystem
-      body: macnoise AMOS archive payload
+      body: ""
+      body_file:
+        output: archive.path
 
 # ──────────────────────────────────────────────────────────────────────────────
 # PHASE 9 — BACKDOOR INSTALLATION (installBot — mid-2025 variant)

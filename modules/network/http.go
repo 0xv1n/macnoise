@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"net/http"
 	"net/url"
+	"os"
 	"time"
 
 	"github.com/0xv1n/macnoise/internal/output"
@@ -44,6 +45,7 @@ func (n *netHTTP) ParamSpecs() []module.ParamSpec {
 		{Name: "target", Description: "Absolute HTTP or HTTPS URL", Type: module.ParamString, Default: "http://example.com", Example: "https://10.0.0.1/collect"},
 		{Name: "method", Description: "HTTP request method", Type: module.ParamString, Default: http.MethodGet, Example: http.MethodPost, Choices: []string{http.MethodGet, http.MethodPost}},
 		{Name: "body", Description: "Exact request body", Type: module.ParamString, Sensitive: true, Default: "", Example: "decoy payload"},
+		{Name: "body_file", Description: "File whose bytes become the request body instead of body", Type: module.ParamPath, Example: "/tmp/payload.zip"},
 		{Name: "content_type", Description: "Content-Type header value", Type: module.ParamString, Default: "", Example: "application/json"},
 		{Name: "count", Description: "Number of request attempts", Type: module.ParamInteger, Default: 1, Example: 3, Range: &module.IntegerRange{Min: 1}},
 		{Name: "interval", Description: "Seconds between requests", Type: module.ParamInteger, Default: 0, Example: 2, Range: &module.IntegerRange{Min: 0}},
@@ -58,6 +60,9 @@ func (n *netHTTP) ValidateParams(params module.Params) error {
 	method := params.String("method", http.MethodGet)
 	if method != http.MethodGet && method != http.MethodPost {
 		return fmt.Errorf("method must be GET or POST")
+	}
+	if params.String("body", "") != "" && params.String("body_file", "") != "" {
+		return fmt.Errorf("body and body_file cannot both be set")
 	}
 	return nil
 }
@@ -126,6 +131,14 @@ func (n *netHTTP) Generate(ctx context.Context, params module.Params, emit modul
 	method := params.String("method", http.MethodGet)
 	target := params.String("target", "http://example.com")
 	body := []byte(params.String("body", ""))
+	bodyFile := params.String("body_file", "")
+	if bodyFile != "" {
+		var err error
+		body, err = os.ReadFile(bodyFile)
+		if err != nil {
+			return fmt.Errorf("read HTTP body file %s: %w", bodyFile, err)
+		}
+	}
 	contentType := params.String("content_type", "")
 	info := n.Info()
 	count := params.Int("count", 1)
@@ -158,6 +171,9 @@ func (n *netHTTP) Generate(ctx context.Context, params module.Params, emit modul
 		if contentType != "" {
 			details["content_type"] = contentType
 		}
+		if bodyFile != "" {
+			details["body_file"] = bodyFile
+		}
 		if requestErr != nil {
 			ev = output.WithOutcome(ev, module.OutcomeDenied, requestErr)
 			ev.Message = fmt.Sprintf("%s %s failed (telemetry generated)", method, result.url)
@@ -183,11 +199,14 @@ func (n *netHTTP) Generate(ctx context.Context, params module.Params, emit modul
 func (n *netHTTP) DryRun(params module.Params) []string {
 	method := params.String("method", http.MethodGet)
 	target := params.String("target", "http://example.com")
-	bodySize := len(params.String("body", ""))
+	bodyDescription := fmt.Sprintf("%d request bytes", len(params.String("body", "")))
+	if bodyFile := params.String("body_file", ""); bodyFile != "" {
+		bodyDescription = fmt.Sprintf("request body from %s", bodyFile)
+	}
 	count := params.Int("count", 1)
 	interval := params.Int("interval", 0)
 	jitter := params.Int("jitter", 0)
-	return []string{fmt.Sprintf("send %d HTTP %s request(s) to %s with %d request bytes and %ds interval (jitter %d%%)", count, method, target, bodySize, interval, jitter)}
+	return []string{fmt.Sprintf("send %d HTTP %s request(s) to %s with %s and %ds interval (jitter %d%%)", count, method, target, bodyDescription, interval, jitter)}
 }
 
 func (n *netHTTP) Cleanup(ctx context.Context) error { return nil }
