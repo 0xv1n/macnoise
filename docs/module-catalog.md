@@ -105,7 +105,7 @@ Opens a local TCP listener and simulates an inbound connection
 | Privilege | `none` |
 | Minimum macOS | `12.0` |
 | Tags | `tcp`, `listen`, `inbound` |
-| Event types | `tcp_listen`, `tcp_accept` |
+| Event types | `tcp_listen`, `tcp_connect`, `tcp_accept` |
 | ATT&CK | [T1571](https://attack.mitre.org/techniques/T1571/) Non-Standard Port |
 
 #### Parameters
