@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -104,17 +105,29 @@ func (p *procInject) Generate(ctx context.Context, params module.Params, emit mo
 	// successful injection path exits non-zero by design.
 	runErr := cmd.Run()
 
-	_, statErr := os.Stat(dylibPath)
-	outcome := classifyInjection(statErr == nil, stderr.String())
-
 	ev := output.NewEvent(info, "dylib_inject_attempt", module.OutcomeExecuted,
 		module.Process(filepath.Base(targetBin), targetBin, targetBin, 0),
 		fmt.Sprintf("spawned %s with DYLD_INSERT_LIBRARIES=%s", targetBin, dylibPath))
 	details := map[string]any{
 		"target":           targetBin,
 		"dyld_insert_libs": dylibPath,
-		"outcome":          string(outcome),
 	}
+	if runErr != nil {
+		details["exit_error"] = runErr.Error()
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			ev.Message = fmt.Sprintf("injection attempt into %s was interrupted", targetBin)
+			return errors.Join(ctxErr, emit(output.WithDetails(output.WithError(ev, ctxErr), details)))
+		}
+		var exitErr *exec.ExitError
+		if !errors.As(runErr, &exitErr) {
+			ev.Message = fmt.Sprintf("failed to spawn %s with DYLD_INSERT_LIBRARIES=%s", targetBin, dylibPath)
+			return errors.Join(runErr, emit(output.WithDetails(output.WithError(ev, runErr), details)))
+		}
+	}
+
+	_, statErr := os.Stat(dylibPath)
+	outcome := classifyInjection(statErr == nil, stderr.String())
+	details["outcome"] = string(outcome)
 
 	switch outcome {
 	case injectHonored:
@@ -126,10 +139,6 @@ func (p *procInject) Generate(ctx context.Context, params module.Params, emit mo
 		ev.Message = fmt.Sprintf("spawned %s with DYLD_INSERT_LIBRARIES=%s, dyld raised no diagnostic", targetBin, dylibPath)
 		ev = output.WithOutcome(ev, module.OutcomeIndeterminate, nil)
 	}
-	if runErr != nil {
-		details["exit_error"] = runErr.Error()
-	}
-
 	return emit(output.WithDetails(ev, details))
 }
 
