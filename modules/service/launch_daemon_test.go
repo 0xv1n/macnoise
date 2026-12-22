@@ -4,9 +4,11 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/0xv1n/macnoise/pkg/module"
 	"howett.net/plist"
@@ -53,9 +55,7 @@ func TestSvcLaunchDaemon_GenerateAndCleanup(t *testing.T) {
 	emit := captureServiceEvents(&events)
 
 	params := module.Params{"label": label, "program": "/usr/bin/true"}
-	if err := s.Generate(context.Background(), params, emit); err != nil {
-		t.Fatalf("Generate: %v", err)
-	}
+	generateErr := s.Generate(context.Background(), params, emit)
 
 	f, err := os.Open(plistPath)
 	if err != nil {
@@ -80,11 +80,54 @@ func TestSvcLaunchDaemon_GenerateAndCleanup(t *testing.T) {
 	if !sawCreate {
 		t.Error("expected a successful launchdaemon_create event")
 	}
+	var loadEvent *module.TelemetryEvent
+	for i := range events {
+		if events[i].EventType == "launchdaemon_load" {
+			loadEvent = &events[i]
+		}
+	}
+	if loadEvent == nil {
+		t.Fatalf("missing launchdaemon_load event: %+v", events)
+	}
+	if (loadEvent.Outcome == module.OutcomeError) != (generateErr != nil) {
+		t.Fatalf("Generate = %v, load outcome = %s; they must agree", generateErr, loadEvent.Outcome)
+	}
 
 	if err := s.Cleanup(context.Background()); err != nil {
 		t.Fatalf("Cleanup: %v", err)
 	}
 	if _, err := os.Stat(plistPath); !os.IsNotExist(err) {
 		t.Errorf("expected plist to be removed after Cleanup, stat err = %v", err)
+	}
+}
+
+func TestSvcLaunchDaemon_BootstrapFailure(t *testing.T) {
+	if os.Getuid() != 0 {
+		t.Skip("requires root: writes to /Library/LaunchDaemons")
+	}
+	fakeLaunchctlFailure(t)
+	label := fmt.Sprintf("com.macnoise.integrationtest.daemon-bootstrap-failure.%d.%d", os.Getpid(), time.Now().UnixNano())
+	plistPath := filepath.Join("/Library/LaunchDaemons", label+".plist")
+	s := &svcLaunchDaemon{}
+	t.Cleanup(func() {
+		_ = s.Cleanup(context.Background())
+	})
+	var events []module.TelemetryEvent
+	err := s.Generate(context.Background(), module.Params{"label": label}, captureServiceEvents(&events))
+	if err == nil {
+		t.Fatal("Generate succeeded after launchctl bootstrap failed")
+	}
+	if len(events) != 2 || events[0].Outcome != module.OutcomeExecuted ||
+		events[1].EventType != "launchdaemon_load" || events[1].Outcome != module.OutcomeError || events[1].Error == "" {
+		t.Fatalf("events = %+v, want plist creation then bootstrap error", events)
+	}
+	if _, err := os.Stat(plistPath); err != nil {
+		t.Fatalf("plist should exist until cleanup: %v", err)
+	}
+	if err := s.Cleanup(context.Background()); err != nil {
+		t.Fatalf("Cleanup: %v", err)
+	}
+	if _, err := os.Stat(plistPath); !os.IsNotExist(err) {
+		t.Fatalf("plist remains after cleanup: %v", err)
 	}
 }
