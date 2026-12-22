@@ -72,6 +72,9 @@ steps:
   - id: gatekeeper_quarantine
     include: gatekeeper_quarantine.yaml
 
+  # T1222.002 - set the executable bit on an owned decoy
+  - include: amos_permission_change.yaml
+
 # ──────────────────────────────────────────────────────────────────────────────
 # PHASE 2 — DEFENSE EVASION
 #
