@@ -177,6 +177,13 @@ func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, para
 		rec.Actor = l.actor
 		rec.Device = l.device
 		rec.Job = extractJob(ev)
+	case 1012:
+		if ev.Subject.Resource == nil || ev.Subject.Resource.Kind != "clipboard" {
+			return fmt.Errorf("audit: clipboard event %q has no clipboard resource", ev.EventType)
+		}
+		rec.Actor = l.actor
+		rec.Device = l.device
+		rec.Clipboard = &OCSFClipboard{Name: ev.Subject.Resource.Name}
 	case 4001, 4002, 4003:
 		rec.SrcEndpoint = localEndpoint(l.device)
 		if ev.EventType == "udp_send" || ev.EventType == "udp_receive" {

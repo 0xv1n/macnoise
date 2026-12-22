@@ -64,6 +64,7 @@ The generated [module catalog](docs/module-catalog.md) lists every module, param
 | [service](modules/service/README.md) | Launchd enumeration, LaunchAgent and LaunchDaemon persistence, cron, shell profiles, and Login Items |
 | [plist](modules/plist/README.md) | Plist creation and modification |
 | [evasion](modules/evasion/README.md) | Log clearing, timestomping, history removal, and masquerading |
+| [clipboard](modules/clipboard/README.md) | Pasteboard reads and synthetic text writes |
 
 Use `./macnoise list --category network` to filter the list. To execute a category or every registered module, use `./macnoise run --category network` or `./macnoise run --all`.
 

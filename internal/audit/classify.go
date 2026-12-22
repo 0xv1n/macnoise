@@ -92,6 +92,15 @@ func Classify(category, eventType string) Classification {
 		actID, actName := networkActivity(eventType)
 		return Classification{4001, "Network Activity", 4, "Network Activity", actID, actName}
 
+	case "clipboard":
+		switch eventType {
+		case "clipboard_read":
+			return Classification{1012, "Clipboard Activity", 1, "System Activity", 1, "Read"}
+		case "clipboard_write":
+			return Classification{1012, "Clipboard Activity", 1, "System Activity", 2, "Write"}
+		}
+		return Classification{1012, "Clipboard Activity", 1, "System Activity", 99, "Other"}
+
 	case "process":
 		actID, actName := processActivity(eventType)
 		return Classification{1007, "Process Activity", 1, "System Activity", actID, actName}

@@ -14,6 +14,7 @@ const (
 	CategoryEvasion    Category = "evasion"
 	CategoryCredential Category = "credential"
 	CategoryVolume     Category = "volume"
+	CategoryClipboard  Category = "clipboard"
 )
 
 // AllCategories returns a slice containing every known Category value.
@@ -28,5 +29,6 @@ func AllCategories() []Category {
 		CategoryEvasion,
 		CategoryCredential,
 		CategoryVolume,
+		CategoryClipboard,
 	}
 }
