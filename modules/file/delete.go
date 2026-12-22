@@ -45,10 +45,12 @@ func (f *fileDelete) Generate(ctx context.Context, params module.Params, emit mo
 	dir, err := ownership.CreateTempDirectory(baseDir, "macnoise-delete-")
 	if err != nil {
 		ev := output.NewEvent(info, "dir_create", module.OutcomeError, module.File(baseDir), "could not create private decoy directory")
+		ev.MITRE = []module.MITRE{}
 		return errors.Join(err, emit(output.WithError(ev, err)))
 	}
 	f.dir = dir
 	ev := output.NewEvent(info, "dir_create", module.OutcomeExecuted, module.File(dir.Path()), "created private decoy directory")
+	ev.MITRE = []module.MITRE{}
 	if err := emit(ev); err != nil {
 		return err
 	}
@@ -58,10 +60,12 @@ func (f *fileDelete) Generate(ctx context.Context, params module.Params, emit mo
 	owned, err := ownership.CreateFile(path, content, 0o600)
 	if err != nil {
 		ev := output.NewEvent(info, "file_create", module.OutcomeError, module.File(path), "could not create deletion decoy")
+		ev.MITRE = []module.MITRE{}
 		return errors.Join(err, emit(output.WithError(ev, err)))
 	}
 	f.file = owned
 	ev = output.NewEvent(info, "file_create", module.OutcomeExecuted, module.File(path), "created deletion decoy")
+	ev.MITRE = []module.MITRE{}
 	ev = output.WithDetails(ev, map[string]any{"path": path, "size": len(content)})
 	if err := emit(ev); err != nil {
 		return err

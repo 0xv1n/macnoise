@@ -25,6 +25,12 @@ func TestFileDelete_DeletesOnlyItsDecoy(t *testing.T) {
 		if ev.Outcome != module.OutcomeExecuted || ev.Subject.File == nil {
 			t.Fatalf("unexpected event: %+v", ev)
 		}
+		if ev.EventType != "file_delete" && len(ev.MITRE) != 0 {
+			t.Fatalf("setup event claims deletion technique: %+v", ev.MITRE)
+		}
+		if ev.EventType == "file_delete" && (len(ev.MITRE) != 1 || ev.MITRE[0].SubTech != ".004") {
+			t.Fatalf("delete event mapping = %+v", ev.MITRE)
+		}
 		switch ev.EventType {
 		case "dir_create":
 			privateDir = ev.Subject.File.Path
