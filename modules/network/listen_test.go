@@ -39,8 +39,29 @@ func TestNetListen_AcceptsSelfConnection(t *testing.T) {
 	}
 }
 
+func TestNetListen_ClosedListenerReturnsError(t *testing.T) {
+	n := &netListen{}
+	var events []module.TelemetryEvent
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	err := n.Generate(ctx, module.Params{"port": "0"}, func(ev module.TelemetryEvent) error {
+		events = append(events, ev)
+		if ev.EventType == "tcp_listen" {
+			return n.Cleanup(context.Background())
+		}
+		return nil
+	})
+	if err == nil {
+		t.Fatal("Generate succeeded after the listener closed")
+	}
+	if len(events) != 2 || events[1].EventType != "tcp_connect" ||
+		events[1].Outcome != module.OutcomeError || events[1].Error == "" {
+		t.Fatalf("events = %+v, want listen then connection error", events)
+	}
+}
+
 // Before the fix, ctx was never wired into l.Accept(), so an expired context
-// had no effect and Generate only returned once the self-dial goroutine
+// had no effect and Generate only returned once the self-dial
 // connected (~200ms) or hung forever if it didn't. An already-cancelled
 // context must now short-circuit Accept() immediately.
 func TestNetListen_RespectsContextCancellation(t *testing.T) {
