@@ -1,15 +1,14 @@
 version: 1
 on_error: stop
-name: AMOS / Atomic macOS Stealer — Comprehensive Emulation
+name: AMOS / Atomic macOS Stealer Emulation
 description: |
-  Full kill-chain emulation of Atomic macOS Stealer (AMOS), a crimeware-as-a-service
+  Emulates selected behaviors of Atomic macOS Stealer (AMOS), a crimeware-as-a-service
   (MaaS) infostealer sold on Telegram (~$3,000/month, G0105-adjacent). First observed
   April 2023 and continuously evolved through 2025–2026, AMOS is the most prevalent
   macOS infostealer tracked by SentinelOne, Kandji, Picus, and Microsoft Defender.
 
-  This scenario covers the complete 2025 variant infection chain across 10 phases,
-  composing native operations and reusable recipes. It is designed to validate EDR and SIEM
-  coverage across every major tactic: execution, defense evasion, credential access,
+  This scenario connects safe operations and reusable recipes across 10 phases.
+  It is designed to validate EDR and SIEM coverage across execution, defense evasion, credential access,
   discovery, collection, exfiltration, and persistence.
 
   Delivery vectors (not emulated — upstream of this scenario):
@@ -44,7 +43,7 @@ description: |
     T1083      File and Directory Discovery
     T1005      Data from Local System
     T1074.001  Data Staged: Local Data Staging
-    T1554      Compromise Client Software Binary (Ledger Live)
+    T1574.006  Hijack Execution Flow: Dynamic Linker Hijacking
     T1560.001  Archive Collected Data: Archive via Utility
     T1071.004  Application Layer Protocol: DNS
     T1041      Exfiltration Over C2 Channel
@@ -308,22 +307,15 @@ steps:
       content: collected for archive
 
 # ──────────────────────────────────────────────────────────────────────────────
-# PHASE 7 — COMPROMISE APPLICATION INTEGRITY
+# PHASE 7 - DYNAMIC LINKER INJECTION PROBE
 #
-# If Ledger Live is detected in the installed application list during Phase 4
-# discovery, AMOS downloads a backdoored replacement binary from the C2 and
-# overwrites the legitimate Ledger Live application storage. This enables theft
-# of cryptocurrency seed phrases entered by the victim into the compromised app.
-# This technique (T1554) is distinct from credential theft — it modifies a trusted
-# application to harvest future inputs rather than exfiltrating current state.
+# This phase exercises T1574.006 with MacNoise's own executable as the target.
+# It does not replace Ledger Live, which would require a separate T1554 action.
 # ──────────────────────────────────────────────────────────────────────────────
 
-  # T1554 — replace Ledger Live binary with backdoored version downloaded from C2
-  # proc_inject simulates the DYLD-based binary tampering / replacement mechanism
   - module: proc_inject
     params:
-      dylib_path: "/tmp/macnoise_amos_ledger_patch.dylib"
-      target: "/usr/bin/true"
+      dylib_path: "/tmp/macnoise_amos_inject.dylib"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # PHASE 8 — ARCHIVE & EXFILTRATION
