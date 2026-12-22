@@ -90,6 +90,18 @@ func TestOsascriptGenerate_CanceledBeforeExecution(t *testing.T) {
 	}
 }
 
+func TestOsascriptGenerate_MissingExecutableIsError(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	var events []module.TelemetryEvent
+	err := (&procOsascript{}).Generate(context.Background(), module.Params{"script": "return 1"}, func(ev module.TelemetryEvent) error {
+		events = append(events, ev)
+		return nil
+	})
+	if err == nil || len(events) != 1 || events[0].Outcome != module.OutcomeError || events[0].Subject.Process.PID != 0 || len(events[0].MITRE) != 0 {
+		t.Fatalf("Generate = %v, events = %+v; want launch error without process or ATT&CK claim", err, events)
+	}
+}
+
 func TestOsascriptGenerate_CanceledDuringExecution(t *testing.T) {
 	for _, deadline := range []bool{false, true} {
 		t.Run(fmt.Sprintf("deadline=%t", deadline), func(t *testing.T) {
