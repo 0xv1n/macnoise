@@ -69,9 +69,8 @@ inputs:
 steps:
   # T1553.001 - strip com.apple.quarantine xattr to bypass Gatekeeper
   # AMOS bash wrapper runs: xattr -cr ./.Installer before executing; also checks spctl --status
-  - module: proc_gatekeeper
-    params:
-      target_path: /tmp/macnoise_amos
+  - id: gatekeeper_quarantine
+    include: gatekeeper_quarantine.yaml
 
 # ──────────────────────────────────────────────────────────────────────────────
 # PHASE 2 — DEFENSE EVASION

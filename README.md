@@ -164,6 +164,7 @@ Choose a stock scenario from `configs/scenarios/`:
 | `file_flow.yaml` | Connected create, modify, bounded discovery, read, copy, and archive flow |
 | `file_hide.yaml` | Chflags hidden file and dotfile creation |
 | `file_operations.yaml` | Rename an owned decoy, read its new path, and delete a separate owned decoy |
+| `gatekeeper_quarantine.yaml` | Quarantine set/remove on one decoy and global Gatekeeper status check |
 | `mounted_execution.yaml` | Create and execute a payload from an observed disk-image mount point |
 
 The AMOS scenario cites the threat reports used for its sequence and step annotations. The Lazarus scenario groups representative macOS techniques into one sequence. Each step comment names the MITRE ATT&CK technique that it exercises.

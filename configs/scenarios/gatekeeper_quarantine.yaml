@@ -1,0 +1,32 @@
+version: 1
+name: Gatekeeper Quarantine Cycle
+description: Sets and removes quarantine on one decoy, then checks global Gatekeeper status
+on_error: stop
+
+inputs:
+  work_dir:
+    type: path
+    default: /tmp/macnoise_gatekeeper
+
+steps:
+  - id: decoy
+    module: file_create
+    params:
+      base_dir:
+        input: work_dir
+      count: 1
+      prefix: gatekeeper_
+
+  - id: quarantine_set
+    module: file_quarantine_set
+    params:
+      target_path:
+        output: decoy.path
+
+  - id: quarantine_remove
+    module: file_quarantine_remove
+    params:
+      target_path:
+        output: quarantine_set.path
+
+  - module: proc_spctl_status

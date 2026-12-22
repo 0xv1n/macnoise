@@ -1,6 +1,6 @@
 # process
 
-Exact process execution, signal delivery, dylib injection, Gatekeeper bypass, and AppleScript/JXA execution.
+Exact process execution, signal delivery, dylib injection, Gatekeeper status probing, and AppleScript/JXA execution.
 
 ## Modules
 
@@ -28,12 +28,12 @@ macnoise run proc_inject
 macnoise run proc_inject --param target=/tmp/my_unsigned_binary --param dylib_path=/tmp/evil.dylib
 ```
 
-### `proc_gatekeeper`
-Sets and removes the `com.apple.quarantine` xattr on a test file, then queries `spctl --status`. Emits `xattr_quarantine_set`, `xattr_quarantine_remove`, and `spctl_status_check` events. Maps to T1553.001. Cleanup removes the test file.
+### `proc_spctl_status`
+Runs `spctl --status` to observe global Gatekeeper state. Emits `spctl_status_check` only when the tool launches. The status probe has no ATT&CK mapping; the [quarantine scenario](../../configs/scenarios/gatekeeper_quarantine.yaml) pairs it with file xattr operations.
 
 ```bash
-macnoise run proc_gatekeeper
-macnoise run proc_gatekeeper --param target_path=/tmp/test_gk
+macnoise run proc_spctl_status
+macnoise scenario configs/scenarios/gatekeeper_quarantine.yaml
 ```
 
 ### `proc_osascript` *(darwin only)*
