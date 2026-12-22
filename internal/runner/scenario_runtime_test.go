@@ -2,6 +2,7 @@ package runner_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/0xv1n/macnoise/internal/audit"
 	"github.com/0xv1n/macnoise/internal/runner"
 	"github.com/0xv1n/macnoise/pkg/module"
 )
@@ -202,6 +204,68 @@ steps:
 	}
 	if report.StartedAt.IsZero() || report.FinishedAt.IsZero() || report.Error != err.Error() || report.Steps == nil || len(report.Steps) != 0 {
 		t.Fatalf("setup failure report is incomplete: %+v", report)
+	}
+}
+
+func TestScenarioDryRunDoesNotCreateWorkspace(t *testing.T) {
+	for _, noCleanup := range []bool{false, true} {
+		t.Run(fmt.Sprintf("no_cleanup_%t", noCleanup), func(t *testing.T) {
+			tempRoot := t.TempDir()
+			path := writeScenarioFile(t, t.TempDir(), "preview.yaml", `version: 1
+name: preview
+steps:
+  - module: secret_source
+`)
+			auditPath := filepath.Join(t.TempDir(), "audit.jsonl")
+			logger, err := audit.NewLogger(auditPath, "test", "run")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("TMPDIR", tempRoot)
+			flow := &artifactFlow{}
+			report, err := runner.RunScenario(context.Background(), path, discardEvent, runner.Options{
+				Registry:  flowRegistry(flow, "secret_source"),
+				DryRun:    true,
+				NoCleanup: noCleanup,
+				AuditLog:  logger,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := logger.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if report.Status != "previewed" || report.Workspace != "" || len(report.Steps) != 1 || report.Steps[0].Status != "previewed" {
+				t.Fatalf("dry-run report = %+v", report)
+			}
+			if flow.generateCalls != 0 {
+				t.Fatalf("Generate called %d times during dry-run", flow.generateCalls)
+			}
+			entries, err := os.ReadDir(tempRoot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(entries) != 0 {
+				t.Fatalf("dry-run created workspace artifacts: %v", entries)
+			}
+			data, err := os.ReadFile(auditPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+			var record struct {
+				Message  string `json:"message"`
+				Unmapped struct {
+					DryRun bool `json:"dry_run"`
+				} `json:"unmapped"`
+			}
+			if err := json.Unmarshal([]byte(lines[len(lines)-1]), &record); err != nil {
+				t.Fatal(err)
+			}
+			if !record.Unmapped.DryRun || !strings.Contains(record.Message, "steps previewed") {
+				t.Fatalf("scenario audit record = %+v", record)
+			}
+		})
 	}
 }
 
