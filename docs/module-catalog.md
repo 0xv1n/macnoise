@@ -286,6 +286,24 @@ Archives one existing literal file or directory without changing the source
 |---|---|---|---|
 | `path` | `path` | no | Concrete archive path created by this invocation |
 
+### `file_chflags`
+
+Hides an owned decoy file using chflags
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `hide`, `chflags`, `file-flags` |
+| Event types | `file_hide_chflags` |
+| ATT&CK | [T1564.001](https://attack.mitre.org/techniques/T1564/001/) Hide Artifacts: Hidden Files and Directories |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `work_dir` | `path` | yes | no | `"/tmp/macnoise_hide"` | `"/var/tmp/macnoise_hide"` | - | Working directory for the decoy file |
+
 ### `file_chmod`
 
 Sets the mode of a newly created decoy file
@@ -442,24 +460,6 @@ Finds a bounded set of regular files beneath explicit roots
 | Name | Type | Sensitive | Description |
 |---|---|---|---|
 | `paths` | `path_list` | no | Bounded concrete paths found beneath the declared roots |
-
-### `file_hide`
-
-Creates hidden files using chflags and dotfile naming to generate file hiding telemetry
-
-| Metadata | Value |
-|---|---|
-| Privilege | `none` |
-| Minimum macOS | `12.0` |
-| Tags | `hide`, `chflags`, `dotfile`, `stealth` |
-| Event types | `file_hide_chflags`, `file_hide_dotfile` |
-| ATT&CK | [T1564.001](https://attack.mitre.org/techniques/T1564/001/) Hide Artifacts: Hidden Files and Directories |
-
-#### Parameters
-
-| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
-|---|---|---|---|---|---|---|---|
-| `work_dir` | `path` | yes | no | `"/tmp/macnoise_hide"` | `"/var/tmp/macnoise_hide"` | - | Working directory for hidden file creation |
 
 ### `file_modify`
 

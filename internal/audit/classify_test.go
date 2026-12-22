@@ -34,7 +34,6 @@ func TestClassify(t *testing.T) {
 		{"file", "file_discover", 1001, 8},
 		{"file", "file_encrypt", 1001, 10},
 		{"file", "file_hide_chflags", 1001, 6},
-		{"file", "file_hide_dotfile", 1001, 1},
 		{"file", "file_modify", 1001, 3},
 		{"file", "file_probe", 1001, 8},
 		{"file", "file_read", 1001, 2},

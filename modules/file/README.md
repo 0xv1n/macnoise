@@ -71,10 +71,11 @@ macnoise run file_encrypt
 macnoise run file_encrypt --param file_count=20 --param extension=.crypted
 ```
 
-### `file_hide`
-Creates a test file and hides it via `chflags hidden` (Finder-invisible), then creates a dotfile. Existing targets are never overwritten. Emits `file_hide_chflags` and `file_hide_dotfile` events. Maps to T1564.001. Cleanup removes only unchanged files and empty directories created by that invocation.
+### `file_chflags`
+Creates an owned decoy and sets its macOS hidden flag with `chflags`. Emits `file_hide_chflags` and maps to T1564.001. Cleanup removes only the unchanged decoy and empty directories created by that invocation. The [file hide scenario](../../configs/scenarios/file_hide.yaml) combines this operation with dotfile creation through `file_create`.
 
 ```bash
-macnoise run file_hide
-macnoise run file_hide --param work_dir=/var/tmp/macnoise_hide
+macnoise run file_chflags
+macnoise run file_chflags --param work_dir=/var/tmp/macnoise_hide
+macnoise scenario configs/scenarios/file_hide.yaml
 ```

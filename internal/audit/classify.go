@@ -134,7 +134,7 @@ func processActivity(eventType string) (int, string) {
 
 func fileActivity(eventType string) (int, string) {
 	switch eventType {
-	case "file_create", "dir_create", "file_hide_dotfile", "archive_create",
+	case "file_create", "dir_create", "archive_create",
 		"file_copy", "plist_create", "plist_create_launchagent":
 		return 1, "Create"
 	case "file_read":
