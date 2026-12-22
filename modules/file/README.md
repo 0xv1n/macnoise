@@ -15,7 +15,7 @@ macnoise run file_chmod --param mode=0755
 ```
 
 ### `file_chown`
-Creates a private decoy and changes its owner or group with `fchown`, recording the observed IDs. By default, it chooses another group the current user belongs to, so it can produce a real change without administrator privileges. Use `uid` or `gid` for a specific target; permission refusals are denied and unchanged IDs are indeterminate. Cleanup removes only the unchanged decoy and preserves later ownership changes. Maps to T1222.002.
+Creates a private decoy and changes its owner or group with `fchown`, recording the observed IDs. By default, it chooses another group the current user belongs to, so it can produce a real change without administrator privileges. Use `uid` or `gid` for a specific target; permission refusals are denied and unchanged IDs emit no ownership event. Cleanup removes only the unchanged decoy and preserves later ownership changes. Maps to T1222.002.
 
 ```bash
 macnoise run file_chown

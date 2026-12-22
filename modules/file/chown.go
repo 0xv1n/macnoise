@@ -108,8 +108,6 @@ func (f *fileChown) Generate(ctx context.Context, params module.Params, emit mod
 			return err
 		}
 	}
-	ev := output.NewEvent(f.Info(), "file_chown", module.OutcomeError, module.File(path), fmt.Sprintf("changing ownership of %s", path))
-	ev = output.WithDetails(ev, map[string]any{"path": path, "old_uid": oldUID, "old_gid": oldGID, "requested_uid": uid, "requested_gid": gid})
 	targetUID, targetGID := oldUID, oldGID
 	if uid >= 0 {
 		targetUID = uid
@@ -118,13 +116,10 @@ func (f *fileChown) Generate(ctx context.Context, params module.Params, emit mod
 		targetGID = gid
 	}
 	if targetUID == oldUID && targetGID == oldGID {
-		ev.Outcome = module.OutcomeIndeterminate
-		ev.Message = fmt.Sprintf("ownership of %s is already %d:%d", path, oldUID, oldGID)
-		if err := emit(ev); err != nil {
-			return err
-		}
 		return module.PublishOutput(ctx, "path", path)
 	}
+	ev := output.NewEvent(f.Info(), "file_chown", module.OutcomeError, module.File(path), fmt.Sprintf("changing ownership of %s", path))
+	ev = output.WithDetails(ev, map[string]any{"path": path, "old_uid": oldUID, "old_gid": oldGID, "requested_uid": uid, "requested_gid": gid})
 	if err := target.Chown(uid, gid); err != nil {
 		outcome := module.OutcomeError
 		if os.IsPermission(err) {

@@ -81,6 +81,31 @@ func TestFileChownDeniedOwnerChange(t *testing.T) {
 	}
 }
 
+func TestFileChownNoOpEmitsNoAttributeChange(t *testing.T) {
+	gen := &fileChown{}
+	ctx, outputs := outputContext()
+	var events []module.TelemetryEvent
+	if err := gen.Generate(ctx, module.Params{"base_dir": t.TempDir(), "uid": os.Getuid(), "gid": -1}, func(ev module.TelemetryEvent) error {
+		events = append(events, ev)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 0 {
+		t.Fatalf("unchanged ownership emitted file telemetry: %+v", events)
+	}
+	path, ok := outputs["path"].(string)
+	if !ok || path == "" {
+		t.Fatalf("path output = %#v", outputs["path"])
+	}
+	if err := gen.Cleanup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("decoy remains after cleanup: %v", err)
+	}
+}
+
 func TestFileChownCleanupPreservesLaterOwnershipChange(t *testing.T) {
 	gen := &fileChown{}
 	ctx, outputs := outputContext()
