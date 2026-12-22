@@ -104,9 +104,13 @@ func (p *procInject) Generate(ctx context.Context, params module.Params, emit mo
 	// aborts the process when an inserted dylib cannot be loaded, so the
 	// successful injection path exits non-zero by design.
 	runErr := cmd.Run()
+	pid := 0
+	if cmd.Process != nil {
+		pid = cmd.Process.Pid
+	}
 
 	ev := output.NewEvent(info, "dylib_inject_attempt", module.OutcomeExecuted,
-		module.Process(filepath.Base(targetBin), targetBin, targetBin, 0),
+		module.Process(filepath.Base(targetBin), targetBin, targetBin, pid),
 		fmt.Sprintf("spawned %s with DYLD_INSERT_LIBRARIES=%s", targetBin, dylibPath))
 	details := map[string]any{
 		"target":           targetBin,

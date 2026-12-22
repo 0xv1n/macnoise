@@ -116,7 +116,11 @@ func (e *evadeMasquerade) Generate(ctx context.Context, params module.Params, em
 	execEv := output.NewEvent(info, "masquerade_exec", module.OutcomeError,
 		module.Process(filepath.Base(destPath), destPath, destPath, 0),
 		fmt.Sprintf("executing %s under masquerading name %q", destPath, masqName))
-	out, err := exec.CommandContext(ctx, destPath).CombinedOutput()
+	cmd := exec.CommandContext(ctx, destPath)
+	out, err := cmd.CombinedOutput()
+	if cmd.Process != nil {
+		execEv.Subject.Process.PID = cmd.Process.Pid
+	}
 	if err != nil {
 		// The environment refused the launch (SIP, noexec, missing loader). That
 		// is the host declining, not macnoise breaking, and the attempted exec is
