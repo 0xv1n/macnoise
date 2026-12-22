@@ -142,6 +142,25 @@ func TestKeychainDefaultResolutionDeniedDoesNotEmitAttempt(t *testing.T) {
 	}
 }
 
+func TestKeychainListReportsDeniedTargetSelection(t *testing.T) {
+	installSecurityStub(t, "case \"$1\" in\n  list-keychains) exit 0;;\n  default-keychain) echo 'User interaction is not allowed.' >&2; exit 1;;\nesac\n")
+	var events []module.TelemetryEvent
+	var selected any
+	ctx := module.ContextWithOutputSink(context.Background(), func(name string, value any) error {
+		if name == "target_path" {
+			selected = value
+		}
+		return nil
+	})
+	err := (&credKeychainList{}).Generate(ctx, nil, func(ev module.TelemetryEvent) error {
+		events = append(events, ev)
+		return nil
+	})
+	if err != nil || len(events) != 2 || events[0].EventType != "keychain_list" || events[1].EventType != "keychain_target_check" || events[1].Outcome != module.OutcomeDenied || len(events[1].MITRE) != 0 || selected != "" {
+		t.Fatalf("list target selection: err=%v events=%+v selected=%#v", err, events, selected)
+	}
+}
+
 func TestKeychainListEmitsOnlyList(t *testing.T) {
 	installSecurityStub(t, "echo '\"/tmp/macnoise-demo.keychain-db\"'\n")
 	ev, err := captureKeychainEvent(t, &credKeychainList{}, nil)

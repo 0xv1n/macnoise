@@ -953,7 +953,7 @@ Lists configured user keychains and selects one target path
 | Privilege | `none` |
 | Minimum macOS | `12.0` |
 | Tags | `credentials`, `keychain`, `security`, `discovery` |
-| Event types | `keychain_list` |
+| Event types | `keychain_list`, `keychain_target_check` |
 | ATT&CK | - |
 
 #### Parameters

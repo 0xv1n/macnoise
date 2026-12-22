@@ -14,7 +14,7 @@ type credKeychainList struct{}
 func (*credKeychainList) Info() module.ModuleInfo {
 	return module.ModuleInfo{
 		Name:        "cred_keychain_list",
-		EventTypes:  []string{"keychain_list"},
+		EventTypes:  []string{"keychain_list", "keychain_target_check"},
 		Description: "Lists configured user keychains and selects one target path",
 		Category:    module.CategoryCredential,
 		Tags:        []string{"credentials", "keychain", "security", "discovery"},
@@ -77,7 +77,13 @@ func (c *credKeychainList) Generate(ctx context.Context, params module.Params, e
 		return err
 	}
 	if selectedOutcome == module.OutcomeError || selectedOutcome == module.OutcomeDenied {
-		return selectErr
+		if err := emit(keychainTargetEvent(c.Info(), "select", path, selectedOutcome, selectErr)); err != nil {
+			return err
+		}
+		if selectedOutcome == module.OutcomeError {
+			return selectErr
+		}
+		return module.PublishOutput(ctx, "target_path", "")
 	}
 	return module.PublishOutput(ctx, "target_path", path)
 }
