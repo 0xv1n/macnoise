@@ -92,6 +92,40 @@ func TestRunSingleRejectsInvalidParamsBeforePreviewOrExecution(t *testing.T) {
 	}
 }
 
+func TestRunSingleRejectsInvalidRunIDBeforePreviewOrExecution(t *testing.T) {
+	for _, dryRun := range []bool{false, true} {
+		gen := &mockGen{name: "run_id"}
+		err := runner.RunSingle(context.Background(), gen, nil, discardEvent, runner.Options{RunID: "bad..id", DryRun: dryRun})
+		if err == nil || !strings.Contains(err.Error(), "run ID") {
+			t.Fatalf("RunSingle error = %v, want run ID validation error", err)
+		}
+		if gen.prereqCalls != 0 || gen.dryRunCalls != 0 || gen.generateCalls != 0 || gen.cleanedUp {
+			t.Fatalf("invalid run ID reached lifecycle: %+v", gen)
+		}
+	}
+}
+
+func TestRunScenarioRejectsInvalidRunIDBeforeWorkspaceOrExecution(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "scenario.yaml")
+	if err := os.WriteFile(path, []byte("version: 1\nname: run id\nsteps:\n  - module: noop\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gen := &mockGen{name: "noop"}
+	var registry module.Registry
+	registry.Register(func() module.Generator { return gen })
+
+	report, err := runner.RunScenario(context.Background(), path, discardEvent, runner.Options{
+		Registry: &registry,
+		RunID:    "bad..id",
+	})
+	if err == nil || !strings.Contains(err.Error(), "run ID") {
+		t.Fatalf("RunScenario error = %v, want run ID validation error", err)
+	}
+	if report.Workspace != "" || gen.generateCalls != 0 {
+		t.Fatalf("invalid run ID reached workspace or execution: report=%+v calls=%d", report, gen.generateCalls)
+	}
+}
+
 func TestRunSingleUsesSameNormalizationForPreviewAndExecution(t *testing.T) {
 	for _, dryRun := range []bool{false, true} {
 		t.Run(fmt.Sprintf("dry_run_%v", dryRun), func(t *testing.T) {
@@ -599,15 +633,15 @@ func TestRunSingle_RunIDInContext(t *testing.T) {
 	}
 
 	emit := discardEvent
-	opts := runner.Options{RunID: "test_run_id_1234"}
+	opts := runner.Options{RunID: "test-run-id-1234"}
 	if err := runner.RunSingle(context.Background(), gen, module.Params{}, emit, opts); err != nil {
 		t.Fatal(err)
 	}
-	if gen.capturedRunID != "test_run_id_1234" {
-		t.Errorf("RunIDFromContext = %q, want test_run_id_1234", gen.capturedRunID)
+	if gen.capturedRunID != "test-run-id-1234" {
+		t.Errorf("RunIDFromContext = %q, want test-run-id-1234", gen.capturedRunID)
 	}
-	if gen.cleanupRunID != "test_run_id_1234" {
-		t.Errorf("cleanup RunIDFromContext = %q, want test_run_id_1234", gen.cleanupRunID)
+	if gen.cleanupRunID != "test-run-id-1234" {
+		t.Errorf("cleanup RunIDFromContext = %q, want test-run-id-1234", gen.cleanupRunID)
 	}
 }
 
