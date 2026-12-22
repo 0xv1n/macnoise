@@ -1,0 +1,36 @@
+version: 1
+name: Masquerade System Utility
+description: Copies a benign system utility under a legitimate-looking name and executes that copy
+on_error: stop
+
+inputs:
+  stage_dir:
+    type: path
+    default: /tmp/macnoise_masquerade
+  source_binary:
+    type: path
+    default: /usr/bin/true
+  masquerade_name:
+    type: string
+    default: com.apple.WindowServer
+
+steps:
+  - id: copy
+    module: evade_masquerade_copy
+    params:
+      stage_dir:
+        input: stage_dir
+      source_binary:
+        input: source_binary
+      masquerade_name:
+        input: masquerade_name
+
+  - id: execute
+    module: proc_exec
+    params:
+      executable:
+        output: copy.path
+
+outputs:
+  path:
+    output: copy.path

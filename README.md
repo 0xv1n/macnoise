@@ -169,6 +169,7 @@ Choose a stock scenario from `configs/scenarios/`:
 | `keychain_access.yaml` | Lists, unlocks, and dumps a configured user keychain |
 | `mounted_execution.yaml` | Create and execute a payload from an observed disk-image mount point |
 | `anti_forensics.yaml` | Separate timestomp, unified-log erase, and shell-history removal actions |
+| `masquerade.yaml` | Copy a benign utility under a legitimate-looking process name, then execute that copy |
 
 The AMOS scenario cites the threat reports used for its sequence and step annotations. The Lazarus scenario groups representative macOS techniques into one sequence. Each step comment names the MITRE ATT&CK technique that it exercises.
 
