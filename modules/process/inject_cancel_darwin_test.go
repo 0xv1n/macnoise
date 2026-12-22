@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -17,14 +16,6 @@ import (
 func TestProcInject_CancelledChildReportsError(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "wait.sh")
 	marker := filepath.Join(t.TempDir(), "started")
-	source := filepath.Join(t.TempDir(), "probe.c")
-	dylib := filepath.Join(t.TempDir(), "probe.dylib")
-	if err := os.WriteFile(source, []byte("int macnoise_probe(void) { return 0; }\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command("cc", "-dynamiclib", "-o", dylib, source).CombinedOutput(); err != nil {
-		t.Fatalf("build test dylib: %v: %s", err, out)
-	}
 	if err := os.WriteFile(target, []byte("#!/bin/sh\n: > \"$MACNOISE_INJECT_STARTED\"\nexec /bin/sleep 5\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -38,9 +29,10 @@ func TestProcInject_CancelledChildReportsError(t *testing.T) {
 	done := make(chan result, 1)
 	go func() {
 		var events []module.TelemetryEvent
+		// Loader refusal is covered separately; this test needs a child that stays alive.
 		err := (&procInject{}).Generate(ctx, module.Params{
 			"target":     target,
-			"dylib_path": dylib,
+			"dylib_path": "",
 		}, func(event module.TelemetryEvent) error {
 			events = append(events, event)
 			return nil
