@@ -12,7 +12,7 @@ import (
 func TestTimestomp_ChangesMtime(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "ts_target")
-	info := (&evadeLogClear{}).Info()
+	info := (&evadeTimestomp{}).Info()
 
 	ev, _, err := timestomp(info, target)
 	if err != nil {
@@ -36,7 +36,7 @@ func TestTimestomp_ChangesMtime(t *testing.T) {
 }
 
 func TestTimestomp_BadPath(t *testing.T) {
-	info := (&evadeLogClear{}).Info()
+	info := (&evadeTimestomp{}).Info()
 	ev, _, _ := timestomp(info, filepath.Join(t.TempDir(), "no", "such", "dir", "file"))
 	if ev.Outcome != module.OutcomeError {
 		t.Error("expected failure for nonexistent parent dir")
@@ -52,7 +52,7 @@ func TestTimestomp_PreservesExistingTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ev, _, _ := timestomp((&evadeLogClear{}).Info(), target)
+	ev, _, _ := timestomp((&evadeTimestomp{}).Info(), target)
 	if ev.Outcome != module.OutcomeError {
 		t.Fatalf("timestomp outcome = %q, want error", ev.Outcome)
 	}
@@ -63,7 +63,7 @@ func TestTimestomp_PreservesExistingTarget(t *testing.T) {
 
 func TestClearHistory_RemovesFile(t *testing.T) {
 	dir := t.TempDir()
-	info := (&evadeLogClear{}).Info()
+	info := (&evadeHistoryClear{}).Info()
 	histFile := filepath.Join(dir, ".zsh_history")
 	if err := os.WriteFile(histFile, []byte("secret command\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -87,7 +87,7 @@ func TestClearHistory_RemovesFile(t *testing.T) {
 
 func TestClearHistory_MissingFileIsIndeterminate(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".zsh_history")
-	ev, err := clearHistory((&evadeLogClear{}).Info(), path)
+	ev, err := clearHistory((&evadeHistoryClear{}).Info(), path)
 	if err != nil {
 		t.Fatalf("clearHistory: %v", err)
 	}
@@ -96,23 +96,5 @@ func TestClearHistory_MissingFileIsIndeterminate(t *testing.T) {
 	}
 	if len(ev.MITRE) != 0 {
 		t.Errorf("absent history claims removal: %+v", ev.MITRE)
-	}
-}
-
-func TestDryRunListsAllTechniques(t *testing.T) {
-	mod := &evadeLogClear{}
-	steps := mod.DryRun(module.Params{})
-	if len(steps) != 5 {
-		t.Fatalf("dry run listed %d steps, want 5", len(steps))
-	}
-}
-
-func TestEvadeLogClearInfo(t *testing.T) {
-	info := (&evadeLogClear{}).Info()
-	if info.Name != "evade_log_clear" {
-		t.Errorf("name = %q, want evade_log_clear", info.Name)
-	}
-	if len(info.MITRE) != 3 {
-		t.Errorf("expected 3 MITRE entries, got %d", len(info.MITRE))
 	}
 }

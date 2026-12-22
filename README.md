@@ -168,6 +168,7 @@ Choose a stock scenario from `configs/scenarios/`:
 | `amos_permission_change.yaml` | Create an owned decoy and set its executable bit with chmod |
 | `keychain_access.yaml` | Lists, unlocks, and dumps a configured user keychain |
 | `mounted_execution.yaml` | Create and execute a payload from an observed disk-image mount point |
+| `anti_forensics.yaml` | Separate timestomp, unified-log erase, and shell-history removal actions |
 
 The AMOS scenario cites the threat reports used for its sequence and step annotations. The Lazarus scenario groups representative macOS techniques into one sequence. Each step comment names the MITRE ATT&CK technique that it exercises.
 

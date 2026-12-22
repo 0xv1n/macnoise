@@ -1,0 +1,25 @@
+version: 1
+on_error: continue
+name: Anti-Forensics
+description: Runs timestomping, a unified-log erase attempt, and shell-history removal as separate actions
+
+inputs:
+  stage_dir:
+    type: path
+    default: /tmp/macnoise_evasion
+  history_paths:
+    type: path_list
+    default: []
+
+steps:
+  - module: evade_timestomp
+    params:
+      stage_dir:
+        input: stage_dir
+
+  - module: evade_log_erase
+
+  - module: evade_history_clear
+    params:
+      history_paths:
+        input: history_paths
