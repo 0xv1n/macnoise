@@ -6,7 +6,7 @@ This reference is generated from the module registry. Use `macnoise info <module
 
 - [network](#network) (7)
 - [process](#process) (5)
-- [file](#file) (10)
+- [file](#file) (11)
 - [tcc](#tcc) (4)
 - [service](#service) (6)
 - [plist](#plist) (2)
@@ -285,6 +285,32 @@ Archives one existing literal file or directory without changing the source
 | Name | Type | Sensitive | Description |
 |---|---|---|---|
 | `path` | `path` | no | Concrete archive path created by this invocation |
+
+### `file_chmod`
+
+Sets the mode of a newly created decoy file
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `file`, `chmod`, `permissions` |
+| Event types | `file_chmod` |
+| ATT&CK | [T1222.002](https://attack.mitre.org/techniques/T1222/002/) File and Directory Permissions Modification: Linux and Mac Permissions |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `work_dir` | `path` | yes | no | `"/tmp/macnoise_chmod"` | `"/var/tmp/macnoise_chmod"` | - | Directory for the decoy file |
+| `mode` | `string` | no | no | `"0755"` | `"0644"` | - | New permission mode in four-digit octal form (owner read required) |
+
+#### Outputs
+
+| Name | Type | Sensitive | Description |
+|---|---|---|---|
+| `path` | `path` | no | Concrete decoy path whose mode was set |
+| `mode` | `string` | no | Observed permission mode after the change |
 
 ### `file_copy`
 
