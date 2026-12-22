@@ -1,6 +1,6 @@
 # network
 
-TCP, DNS, HTTP, listener, reverse-shell, and TLS operations.
+TCP, UDP, DNS, HTTP, listener, reverse-shell, and TLS operations.
 
 ## Modules
 
@@ -21,6 +21,14 @@ macnoise scenario configs/scenarios/network_only.yaml
 
 ### `net_listen`
 Opens a local listener and simulates an inbound self-connection. Maps to T1571.
+
+### `net_udp`
+Sends one UDP datagram. By default it sends to a local socket and confirms receipt; with a target and port, it reports only that the operating system accepted the datagram. Maps to T1095.
+
+```bash
+macnoise run net_udp
+macnoise run net_udp --param target=10.0.0.1 --param port=5353
+```
 
 ### `net_dns`
 DNS resolution of configurable domains. Maps to T1071.004.

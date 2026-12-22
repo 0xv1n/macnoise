@@ -21,6 +21,8 @@ func TestClassify(t *testing.T) {
 		{"network", "tcp_connect", 4001, 1},
 		{"network", "tcp_accept", 4001, 1},
 		{"network", "tcp_listen", 4001, 7},
+		{"network", "udp_send", 4001, 6},
+		{"network", "udp_receive", 4001, 6},
 		{"network", "reverse_shell_attempt", 4001, 1},
 		{"network", "tls_connect", 4001, 1},
 

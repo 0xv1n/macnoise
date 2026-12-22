@@ -22,25 +22,26 @@ type Record struct {
 	Message      string `json:"message,omitempty"`
 	// StatusID carries no omitempty because OCSF status_id 0 is Unknown, a
 	// meaningful value for an indeterminate outcome rather than an absent one.
-	StatusID     int               `json:"status_id"`
-	Status       string            `json:"status,omitempty"`
-	StartTime    int64             `json:"start_time,omitempty"`
-	EndTime      int64             `json:"end_time,omitempty"`
-	Duration     int64             `json:"duration,omitempty"`
-	Metadata     OCSFMetadata      `json:"metadata"`
-	Actor        *OCSFActor        `json:"actor,omitempty"`
-	Device       *OCSFDevice       `json:"device,omitempty"`
-	File         *OCSFFile         `json:"file,omitempty"`
-	FileResult   *OCSFFile         `json:"file_result,omitempty"`
-	Process      *OCSFProcess      `json:"process,omitempty"`
-	SrcEndpoint  *OCSFEndpoint     `json:"src_endpoint,omitempty"`
-	DstEndpoint  *OCSFEndpoint     `json:"dst_endpoint,omitempty"`
-	HTTPRequest  *OCSFHTTPRequest  `json:"http_request,omitempty"`
-	HTTPResponse *OCSFHTTPResponse `json:"http_response,omitempty"`
-	Query        *OCSFDNSQuery     `json:"query,omitempty"`
-	API          *OCSFAPI          `json:"api,omitempty"`
-	Job          *OCSFJob          `json:"job,omitempty"`
-	Unmapped     any               `json:"unmapped,omitempty"`
+	StatusID       int                 `json:"status_id"`
+	Status         string              `json:"status,omitempty"`
+	StartTime      int64               `json:"start_time,omitempty"`
+	EndTime        int64               `json:"end_time,omitempty"`
+	Duration       int64               `json:"duration,omitempty"`
+	Metadata       OCSFMetadata        `json:"metadata"`
+	Actor          *OCSFActor          `json:"actor,omitempty"`
+	Device         *OCSFDevice         `json:"device,omitempty"`
+	File           *OCSFFile           `json:"file,omitempty"`
+	FileResult     *OCSFFile           `json:"file_result,omitempty"`
+	Process        *OCSFProcess        `json:"process,omitempty"`
+	ConnectionInfo *OCSFConnectionInfo `json:"connection_info,omitempty"`
+	SrcEndpoint    *OCSFEndpoint       `json:"src_endpoint,omitempty"`
+	DstEndpoint    *OCSFEndpoint       `json:"dst_endpoint,omitempty"`
+	HTTPRequest    *OCSFHTTPRequest    `json:"http_request,omitempty"`
+	HTTPResponse   *OCSFHTTPResponse   `json:"http_response,omitempty"`
+	Query          *OCSFDNSQuery       `json:"query,omitempty"`
+	API            *OCSFAPI            `json:"api,omitempty"`
+	Job            *OCSFJob            `json:"job,omitempty"`
+	Unmapped       any                 `json:"unmapped,omitempty"`
 }
 
 // OCSFDevice identifies the host macnoise is running on. Required by OCSF for
@@ -65,6 +66,13 @@ type OCSFEndpoint struct {
 	Hostname string `json:"hostname,omitempty"`
 	Domain   string `json:"domain,omitempty"`
 	Port     int    `json:"port,omitempty"`
+}
+
+// OCSFConnectionInfo describes the protocol and direction of a connection.
+type OCSFConnectionInfo struct {
+	DirectionID  int    `json:"direction_id"`
+	ProtocolName string `json:"protocol_name"`
+	ProtocolNum  int    `json:"protocol_num"`
 }
 
 // OCSFURL carries the URL of an HTTP request.

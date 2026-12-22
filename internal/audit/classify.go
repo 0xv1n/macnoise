@@ -116,6 +116,8 @@ func networkActivity(eventType string) (int, string) {
 	switch eventType {
 	case "tcp_listen":
 		return 7, "Listen"
+	case "udp_send", "udp_receive":
+		return 6, "Traffic"
 	case "tcp_connect", "tcp_accept", "reverse_shell_attempt", "tls_connect":
 		return 1, "Open"
 	}
