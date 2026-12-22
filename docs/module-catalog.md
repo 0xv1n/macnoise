@@ -536,7 +536,7 @@ Removes the quarantine extended attribute from one literal file
 | Privilege | `none` |
 | Minimum macOS | `12.0` |
 | Tags | `quarantine`, `xattr`, `remove`, `gatekeeper` |
-| Event types | `xattr_quarantine_remove` |
+| Event types | `xattr_quarantine_remove`, `xattr_quarantine_check` |
 | ATT&CK | [T1553.001](https://attack.mitre.org/techniques/T1553/001/) Subvert Trust Controls: Gatekeeper Bypass |
 
 #### Parameters

@@ -22,7 +22,7 @@ macnoise run file_chown
 ```
 
 ### `file_quarantine_set` and `file_quarantine_remove`
-Set or remove `com.apple.quarantine` on one literal file. Neither module creates, deletes, or restores the target or its prior attribute. Set has no ATT&CK mapping; remove maps to T1553.001. Both publish the path after a successful change. The [quarantine scenario](../../configs/scenarios/gatekeeper_quarantine.yaml) creates one owned decoy and connects its actual path through both operations before checking global Gatekeeper status.
+Set or remove `com.apple.quarantine` on one literal file. Neither module creates or deletes the target. Cleanup restores the prior attribute only while the file identity and attribute state still match; otherwise it reports a conflict and preserves the later state. Removing an already absent attribute reports an indeterminate check without a removal attempt. Set has no ATT&CK mapping; remove maps to T1553.001. Both publish the path after a successful change. The [quarantine scenario](../../configs/scenarios/gatekeeper_quarantine.yaml) creates one owned decoy and connects its actual path through both operations before checking global Gatekeeper status.
 
 ```bash
 macnoise run file_quarantine_set --param target_path=/tmp/owned-decoy

@@ -79,6 +79,8 @@ func Classify(category, eventType string) Classification {
 		return Classification{1001, "File System Activity", 1, "System Activity", 3, "Update"}
 	case "xattr_quarantine_set", "xattr_quarantine_remove":
 		return Classification{1001, "File System Activity", 1, "System Activity", 6, "Set Attributes"}
+	case "xattr_quarantine_check":
+		return Classification{1001, "File System Activity", 1, "System Activity", 8, "Get Attributes"}
 	case "volume_image_create":
 		return Classification{1001, "File System Activity", 1, "System Activity", 1, "Create"}
 	case "volume_mount":

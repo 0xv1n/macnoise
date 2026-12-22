@@ -46,8 +46,13 @@ func (p *procSpctlStatus) Generate(ctx context.Context, _ module.Params, emit mo
 		return errors.Join(ctxErr, emit(output.WithDetails(ev, details)))
 	}
 	if err != nil {
-		ev.Message = "Gatekeeper status check completed with a nonzero exit"
 		details["error"] = err.Error()
+		if result.ExitCode != 1 || !strings.Contains(strings.ToLower(status), "assessments disabled") {
+			ev.Message = "Gatekeeper status check failed"
+			ev = output.WithError(ev, err)
+			return errors.Join(err, emit(output.WithDetails(ev, details)))
+		}
+		ev.Message = "Gatekeeper status: assessments disabled"
 	}
 	return emit(output.WithDetails(ev, details))
 }

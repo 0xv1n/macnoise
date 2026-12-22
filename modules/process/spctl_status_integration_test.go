@@ -4,6 +4,7 @@ package process
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -48,5 +49,31 @@ func TestSpctlStatusNonzeroExitIsObserved(t *testing.T) {
 	}
 	if len(events) != 1 || events[0].Outcome != module.OutcomeExecuted || events[0].Details["exit_code"] != 1 {
 		t.Fatalf("nonzero status was not reported as an executed probe: %+v", events)
+	}
+}
+
+func TestSpctlStatusUnexpectedNonzeroExitIsError(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		output string
+		exit   int
+	}{
+		{name: "unrecognized exit one", output: "internal error", exit: 1},
+		{name: "disabled text with exit two", output: "assessments disabled", exit: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			binDir := t.TempDir()
+			path := filepath.Join(binDir, "spctl")
+			script := fmt.Sprintf("#!/bin/sh\nprintf '%s\\n'\nexit %d\n", tc.output, tc.exit)
+			if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", binDir)
+			var events []module.TelemetryEvent
+			err := (&procSpctlStatus{}).Generate(context.Background(), nil, captureProcessEvents(&events))
+			if err == nil || len(events) != 1 || events[0].Outcome != module.OutcomeError || events[0].Error == "" || events[0].Details["exit_code"] != tc.exit {
+				t.Fatalf("unexpected status failure: err=%v events=%+v", err, events)
+			}
+		})
 	}
 }

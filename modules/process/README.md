@@ -29,7 +29,7 @@ macnoise run proc_inject --param target=/tmp/my_unsigned_binary --param dylib_pa
 ```
 
 ### `proc_spctl_status`
-Runs `spctl --status` to observe global Gatekeeper state. Emits `spctl_status_check` only when the tool launches. The status probe has no ATT&CK mapping; the [quarantine scenario](../../configs/scenarios/gatekeeper_quarantine.yaml) pairs it with file xattr operations.
+Runs `spctl --status` to observe global Gatekeeper state. Emits `spctl_status_check` only when the tool launches. Its expected disabled-status exit is reported as an executed probe; other nonzero exits are errors. The status probe has no ATT&CK mapping; the [quarantine scenario](../../configs/scenarios/gatekeeper_quarantine.yaml) pairs it with file xattr operations.
 
 ```bash
 macnoise run proc_spctl_status
