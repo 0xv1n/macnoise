@@ -29,6 +29,7 @@ func TestKeychainCommandOutcomeDoesNotLaunderFailures(t *testing.T) {
 		{name: "success", want: module.OutcomeExecuted},
 		{name: "missing keychain", err: exitErr, output: "The specified keychain could not be found.", want: module.OutcomeIndeterminate},
 		{name: "wrong passphrase", err: exitErr, output: "The user name or passphrase you entered is not correct.", want: module.OutcomeDenied},
+		{name: "password database error", err: exitErr, output: "password database is corrupt", want: module.OutcomeError},
 		{name: "unexpected command failure", err: exitErr, output: "invalid database", want: module.OutcomeError},
 		{name: "executable missing", err: errors.New("security executable missing"), want: module.OutcomeError},
 	}
@@ -42,17 +43,28 @@ func TestKeychainCommandOutcomeDoesNotLaunderFailures(t *testing.T) {
 }
 
 func TestKeychainContract(t *testing.T) {
-	gen := &credKeychain{}
-	if gen.Info().Category != module.CategoryCredential || gen.Info().Privileges != module.PrivilegeNone {
-		t.Fatalf("info = %+v", gen.Info())
+	list := &credKeychainList{}
+	if list.Info().Category != module.CategoryCredential || len(list.Info().MITRE) != 0 {
+		t.Fatalf("list info = %+v", list.Info())
 	}
-	steps := strings.Join(gen.DryRun(module.Params{"keychain_path": "/tmp/victim.keychain-db", "password": "secret"}), "\n")
-	for _, want := range []string{"list-keychains", "unlock-keychain", "dump-keychain", "/tmp/victim.keychain-db", module.RedactedValue} {
+	if steps := list.DryRun(nil); len(steps) != 1 || !strings.Contains(steps[0], "list-keychains") {
+		t.Errorf("list dry run = %q", steps)
+	}
+	unlock := &credKeychainAction{action: "unlock"}
+	dump := &credKeychainAction{action: "dump"}
+	if unlock.Info().Name != "cred_keychain_unlock" || dump.Info().Name != "cred_keychain_dump" {
+		t.Fatalf("module names = %q, %q", unlock.Info().Name, dump.Info().Name)
+	}
+	steps := strings.Join(unlock.DryRun(module.Params{"keychain_path": "/tmp/macnoise-demo.keychain-db", "password": "secret"}), "\n")
+	for _, want := range []string{"unlock-keychain", "/tmp/macnoise-demo.keychain-db", module.RedactedValue} {
 		if !strings.Contains(steps, want) {
 			t.Errorf("dry run missing %q: %s", want, steps)
 		}
 	}
-	if strings.Contains(steps, "secret") {
+	if strings.Contains(steps, "secret") || strings.Contains(steps, "dump-keychain") {
 		t.Fatal("dry run exposed the keychain password")
+	}
+	if dumpSteps := strings.Join(dump.DryRun(nil), "\n"); !strings.Contains(dumpSteps, "dump-keychain") || strings.Contains(dumpSteps, "unlock-keychain") {
+		t.Errorf("dump dry run = %q", dumpSteps)
 	}
 }

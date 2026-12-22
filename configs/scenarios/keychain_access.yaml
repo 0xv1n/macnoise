@@ -1,0 +1,28 @@
+version: 1
+name: Keychain Access
+description: Lists configured user keychains, then attempts one unlock and one dump
+on_error: stop
+
+inputs:
+  keychain_path:
+    type: path
+    default: ""
+  password:
+    type: string
+    sensitive: true
+    default: ""
+
+steps:
+  - module: cred_keychain_list
+
+  - module: cred_keychain_unlock
+    params:
+      keychain_path:
+        input: keychain_path
+      password:
+        input: password
+
+  - module: cred_keychain_dump
+    params:
+      keychain_path:
+        input: keychain_path
