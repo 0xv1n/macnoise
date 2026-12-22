@@ -46,6 +46,9 @@ func TestOsascriptGenerate_Execution(t *testing.T) {
 			if ev.Module != "proc_osascript" || ev.EventType != "osascript_exec" || ev.Outcome != module.OutcomeExecuted || ev.Details["language"] != tt.language {
 				t.Errorf("unexpected event: %+v", ev)
 			}
+			if ev.Subject.Process.PID <= 0 {
+				t.Errorf("process PID = %d, want launched osascript PID", ev.Subject.Process.PID)
+			}
 			comment := "-- mn:osascript-test"
 			if tt.language == "JavaScript" {
 				comment = "// mn:osascript-test"

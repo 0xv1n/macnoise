@@ -19,6 +19,9 @@ func TestRunCapturesOutputAndExitCode(t *testing.T) {
 	if string(result.Output) != "literal ; value" || result.ExitCode != 0 {
 		t.Fatalf("result = %+v, want literal output and exit code 0", result)
 	}
+	if result.PID <= 0 || result.PID == os.Getpid() {
+		t.Fatalf("process PID = %d, want the launched child PID", result.PID)
+	}
 }
 
 func TestRunInDirUsesWorkingDirectory(t *testing.T) {
@@ -49,13 +52,16 @@ func TestRunReturnsExitErrorAndCode(t *testing.T) {
 	if string(result.Output) != "failed" || result.ExitCode != 7 {
 		t.Fatalf("result = %+v, want failed output and exit code 7", result)
 	}
+	if result.PID <= 0 {
+		t.Fatalf("process PID = %d, want the launched child PID", result.PID)
+	}
 }
 
 func TestRunCanceledBeforeStart(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	result, err := Run(ctx, os.Args[0])
-	if !errors.Is(err, context.Canceled) || result.ExitCode != -1 {
+	if !errors.Is(err, context.Canceled) || result.ExitCode != -1 || result.PID != 0 {
 		t.Fatalf("Run = %+v, %v, want context.Canceled before start", result, err)
 	}
 }

@@ -39,6 +39,9 @@ func TestMasqueradeGenerate_CopiesAndExecutes(t *testing.T) {
 	if events[1].Outcome != module.OutcomeExecuted {
 		t.Errorf("masqueraded exec failed: %s", events[1].Message)
 	}
+	if events[1].Subject.Process.PID <= 0 {
+		t.Errorf("masqueraded process PID = %d, want launched child PID", events[1].Subject.Process.PID)
+	}
 	if events[1].Details["masqueraded_as"] != "com.apple.WindowServer" {
 		t.Errorf("exec masqueraded_as = %v, want com.apple.WindowServer", events[1].Details["masqueraded_as"])
 	}

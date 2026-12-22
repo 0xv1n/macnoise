@@ -43,6 +43,9 @@ func TestGatekeeperGenerate_FullCycle(t *testing.T) {
 	if byType["xattr_quarantine_remove"].Outcome != module.OutcomeExecuted {
 		t.Errorf("quarantine remove failed: %s", byType["xattr_quarantine_remove"].Message)
 	}
+	if pid := byType["spctl_status_check"].Subject.Process.PID; pid <= 0 {
+		t.Errorf("spctl process PID = %d, want launched child PID", pid)
+	}
 	// The run ID must ride on the tagged file path.
 	if path, _ := set.Details["path"].(string); filepath.Base(path) != "gk_target_gkrun7" {
 		t.Errorf("set event path = %q, want base gk_target_gkrun7", path)

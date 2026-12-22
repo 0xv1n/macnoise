@@ -23,6 +23,9 @@ func TestProcExecGenerate_PreservesArgumentsAndPublishesOutputs(t *testing.T) {
 	if len(events) != 1 || events[0].Outcome != module.OutcomeExecuted {
 		t.Fatalf("events = %+v, want one executed event", events)
 	}
+	if events[0].Subject.Process.PID <= 0 || events[0].Subject.Process.PID == os.Getpid() {
+		t.Fatalf("process PID = %d, want the launched child PID", events[0].Subject.Process.PID)
+	}
 	if outputs["output"] != "literal ; $(not-a-shell)" || outputs["exit_code"] != 0 {
 		t.Fatalf("outputs = %+v", outputs)
 	}
@@ -59,6 +62,9 @@ func TestProcExecGenerate_NonzeroPolicy(t *testing.T) {
 			}
 			if events[0].Outcome != wantOutcome {
 				t.Fatalf("outcome = %s, want %s", events[0].Outcome, wantOutcome)
+			}
+			if events[0].Subject.Process.PID <= 0 {
+				t.Fatalf("process PID = %d, want the launched child PID", events[0].Subject.Process.PID)
 			}
 		})
 	}
@@ -209,6 +215,9 @@ func TestProcExecGenerateMissingPATHExecutableKeepsDeclaredTarget(t *testing.T) 
 	}
 	if len(events) != 1 || events[0].Subject.Process.Executable != executable {
 		t.Fatalf("events = %+v, want declared executable %q", events, executable)
+	}
+	if events[0].Subject.Process.PID != 0 {
+		t.Fatalf("process PID = %d, want zero for failed launch", events[0].Subject.Process.PID)
 	}
 }
 
