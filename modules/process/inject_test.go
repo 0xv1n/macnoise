@@ -1,6 +1,30 @@
 package process
 
-import "testing"
+import (
+	"context"
+	"path/filepath"
+	"testing"
+
+	"github.com/0xv1n/macnoise/pkg/module"
+)
+
+func TestProcInject_MissingTargetReportsExecutionError(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "missing")
+	var events []module.TelemetryEvent
+	err := (&procInject{}).Generate(context.Background(), module.Params{
+		"target":     target,
+		"dylib_path": filepath.Join(t.TempDir(), "missing.dylib"),
+	}, func(event module.TelemetryEvent) error {
+		events = append(events, event)
+		return nil
+	})
+	if err == nil {
+		t.Fatal("Generate returned nil for a target that could not start")
+	}
+	if len(events) != 1 || events[0].Outcome != module.OutcomeError || events[0].Error == "" {
+		t.Fatalf("events = %+v, want one error event with the launch failure", events)
+	}
+}
 
 // A protected target has DYLD_INSERT_LIBRARIES stripped before dyld runs, and
 // the process then exits cleanly with no diagnostic. Silence therefore means
