@@ -137,4 +137,8 @@ steps:
 
   - category: plist
 
-  - category: evasion
+  - id: anti_forensics
+    include: anti_forensics.yaml
+
+  - id: masquerade
+    include: masquerade.yaml

@@ -76,3 +76,24 @@ func TestMasqueradeScenarioMissingSourceStopsBeforeExec(t *testing.T) {
 		t.Errorf("stage survived failed scenario cleanup: %v", err)
 	}
 }
+
+func TestFullSweepPreviewsMasqueradeCopyAndExecution(t *testing.T) {
+	path := filepath.Join("..", "..", "configs", "scenarios", "full_sweep.yaml")
+	report, err := runner.RunScenario(context.Background(), path, func(module.TelemetryEvent) error {
+		t.Fatal("dry run emitted telemetry")
+		return nil
+	}, runner.Options{DryRun: true})
+	if err != nil || report.Status != "previewed" {
+		t.Fatalf("full sweep preview = %+v, error = %v", report, err)
+	}
+	for _, step := range report.Steps {
+		if step.ID != "masquerade" {
+			continue
+		}
+		if len(step.Steps) != 2 || step.Steps[0].Module != "evade_masquerade_copy" || step.Steps[1].Module != "proc_exec" {
+			t.Fatalf("masquerade steps = %+v", step.Steps)
+		}
+		return
+	}
+	t.Fatal("full sweep has no composed masquerade execution")
+}
