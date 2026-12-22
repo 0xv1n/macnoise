@@ -46,6 +46,9 @@ type Options struct {
 
 // RunSingle executes one module through its full lifecycle (prereqs → generate → cleanup).
 func RunSingle(ctx context.Context, gen module.Generator, params module.Params, emit module.EventEmitter, opts Options) (resultErr error) {
+	if err := audit.ValidateRunID(opts.RunID); err != nil {
+		return fmt.Errorf("run ID: %w", err)
+	}
 	info := gen.Info()
 	normalized, err := module.NormalizeParams(gen.ParamSpecs(), params)
 	if err != nil {

@@ -93,7 +93,7 @@ macnoise version                              Print version
 | `--timeout` | `30` | Per-module timeout in seconds. `0` disables the timeout |
 | `--audit-log` | (none) | Write OCSF 1.7.0 audit records to a JSONL file |
 | `--config` | (none) | Load defaults from a YAML config file |
-| `--run-id` | generated | Set the correlation identifier for this run |
+| `--run-id` | generated | Set a correlation ID (1-63 ASCII letters or digits, with interior hyphens) |
 
 ## Retain artifacts
 
