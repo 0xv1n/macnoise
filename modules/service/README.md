@@ -18,7 +18,7 @@ Creates a LaunchAgent plist in the target user's home and registers it with `lau
 ### `svc_launch_daemon`
 Creates a LaunchDaemon plist and registers it with `launchctl bootstrap system` (root required). Maps to T1543.004. Cleanup boots it out and removes the plist.
 
-Both use `bootstrap`/`bootout` rather than the legacy `load`/`unload`, since detection content increasingly keys on the modern subcommands. Bootstrapping a LaunchAgent needs a GUI session, so it fails on a headless host; that failure is reported as telemetry rather than a module error, and cleanup only attempts a bootout when the bootstrap actually succeeded.
+Both use `bootstrap`/`bootout` rather than the legacy `load`/`unload`, since detection content increasingly keys on the modern subcommands. Bootstrapping a LaunchAgent needs a GUI session, so it fails on a headless host; that failure is reported as error telemetry and a module error, and cleanup only attempts a bootout when the bootstrap actually succeeded.
 
 ### `svc_login_item`
 Adds a Login Item via `osascript` driving System Events (`make login item`), the shared-file-list route T1547.015 names for scripting languages. On macOS 13+ this registers through Background Task Management and triggers `ES_EVENT_TYPE_NOTIFY_BTM_LAUNCH_ITEM_ADD` - the dominant modern persistence surface, which no other module covers. Maps to T1547.015. Cleanup deletes the item by name, and only when Generate actually added one.

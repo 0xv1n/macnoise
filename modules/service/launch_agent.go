@@ -102,8 +102,9 @@ func (s *svcLaunchAgent) Generate(ctx context.Context, params module.Params, emi
 	loadCmd := exec.CommandContext(ctx, "launchctl", bootstrapArgs(s.domain, plistPath)...)
 	out, err := loadCmd.CombinedOutput()
 	if err != nil {
-		loadEv = output.WithError(loadEv, fmt.Errorf("%v: %s", err, out))
-		return emit(loadEv)
+		bootstrapErr := fmt.Errorf("launchctl bootstrap %s: %w: %s", s.domain, err, out)
+		loadEv = output.WithError(loadEv, bootstrapErr)
+		return errors.Join(bootstrapErr, emit(loadEv))
 	}
 	s.loaded = true
 	loadEv.Outcome = module.OutcomeExecuted
