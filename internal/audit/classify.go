@@ -141,12 +141,16 @@ func fileActivity(eventType string) (int, string) {
 		return 2, "Read"
 	case "file_modify":
 		return 3, "Update"
-	case "file_encrypt":
-		return 10, "Encrypt"
+	case "file_delete":
+		return 4, "Delete"
+	case "file_rename":
+		return 5, "Rename"
 	case "file_hide_chflags":
 		return 6, "Set Attributes"
 	case "file_discover", "file_probe":
 		return 8, "Get Attributes"
+	case "file_encrypt":
+		return 10, "Encrypt"
 	}
 	return 99, "Other"
 }

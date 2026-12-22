@@ -57,7 +57,7 @@ The generated [module catalog](docs/module-catalog.md) lists every module, param
 |----------|-------------|
 | [network](modules/network/README.md) | TCP connections, HTTP, listeners, reverse shells, DNS, and TLS |
 | [process](modules/process/README.md) | Execution, signal delivery, dylib injection, Gatekeeper bypass, and osascript |
-| [file](modules/file/README.md) | Discovery, reads, copies, creation, modification, archiving, hiding, and decoy encryption |
+| [file](modules/file/README.md) | Discovery, reads, copies, creation, modification, deletion, renaming, archiving, hiding, and decoy encryption |
 | [tcc](modules/tcc/README.md) | Full Disk Access, Contacts, Accessibility, and Screen Recording probes |
 | [credential](modules/credential/README.md) | Native credential-store access |
 | [volume](modules/volume/README.md) | Disk-image creation and mounted-volume lifecycle |
@@ -161,6 +161,7 @@ Choose a stock scenario from `configs/scenarios/`:
 | `discovery.yaml` | Composed argv-based system, account, network, and security software discovery recipes |
 | `process_chain.yaml` | Three-process shell chain built from an explicit argument vector |
 | `file_flow.yaml` | Connected create, modify, bounded discovery, read, copy, and archive flow |
+| `file_operations.yaml` | Rename an owned decoy, read its new path, and delete a separate owned decoy |
 | `mounted_execution.yaml` | Create and execute a payload from an observed disk-image mount point |
 
 The AMOS scenario cites the threat reports used for its sequence and step annotations. The Lazarus scenario groups representative macOS techniques into one sequence. Each step comment names the MITRE ATT&CK technique that it exercises.

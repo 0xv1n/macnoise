@@ -164,6 +164,11 @@ func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, para
 		rec.Actor = l.actor
 		rec.Device = l.device
 		rec.File = extractFile(ev.EventType, ev.Subject)
+		if ev.EventType == "file_rename" && ev.Outcome == module.OutcomeExecuted {
+			if destination, ok := ev.Details["destination_path"].(string); ok && destination != "" {
+				rec.FileResult = extractFile(ev.EventType, module.File(destination))
+			}
+		}
 	case 1007:
 		rec.Actor = l.actor
 		rec.Device = l.device

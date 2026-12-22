@@ -6,7 +6,7 @@ This reference is generated from the module registry. Use `macnoise info <module
 
 - [network](#network) (7)
 - [process](#process) (5)
-- [file](#file) (8)
+- [file](#file) (10)
 - [tcc](#tcc) (4)
 - [service](#service) (6)
 - [plist](#plist) (2)
@@ -344,6 +344,24 @@ Creates files in a target directory to generate file creation telemetry
 | `directory` | `path` | no | Literal directory containing the created files |
 | `directories` | `path_list` | no | Literal directory as a path list for bounded discovery |
 
+### `file_delete`
+
+Creates and deletes one owned decoy file in a private directory
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `file`, `delete` |
+| Event types | `dir_create`, `file_create`, `file_delete` |
+| ATT&CK | [T1070.004](https://attack.mitre.org/techniques/T1070/004/) Indicator Removal: File Deletion |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `base_dir` | `path` | no | no | `"/tmp"` | `"/var/tmp"` | - | Existing directory for the private decoy directory |
+
 ### `file_encrypt`
 
 Stages plaintext decoy files and encrypts them in place with AES-GCM to generate ransomware impact telemetry
@@ -465,6 +483,31 @@ Reads literal regular-file paths and discards their contents
 | Name | Type | Sensitive | Description |
 |---|---|---|---|
 | `paths` | `path_list` | no | Concrete paths read successfully |
+
+### `file_rename`
+
+Renames one owned decoy file in a private directory
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `file`, `rename` |
+| Event types | `dir_create`, `file_create`, `file_rename` |
+| ATT&CK | - |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `base_dir` | `path` | no | no | `"/tmp"` | `"/var/tmp"` | - | Existing directory for the private decoy directory |
+
+#### Outputs
+
+| Name | Type | Sensitive | Description |
+|---|---|---|---|
+| `path` | `path` | no | Concrete path of the renamed decoy |
+| `paths` | `path_list` | no | Renamed decoy as a path list for later steps |
 
 ## tcc
 
