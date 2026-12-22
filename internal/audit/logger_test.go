@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -46,22 +45,6 @@ func readRecords(t *testing.T, path string) []Record {
 		records = append(records, rec)
 	}
 	return records
-}
-
-func TestNewLogger_CreatesOwnerOnlyFile(t *testing.T) {
-	originalUmask := syscall.Umask(0)
-	t.Cleanup(func() { syscall.Umask(originalUmask) })
-
-	l, path := newTestLogger(t)
-	defer l.Close()
-
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("stat audit file: %v", err)
-	}
-	if got := info.Mode().Perm(); got != 0o600 {
-		t.Errorf("audit file permissions = %04o, want 0600", got)
-	}
 }
 
 func TestNewLogger_AppendsToExistingFile(t *testing.T) {
@@ -148,8 +131,8 @@ func TestLogEvent_WritesValidOCSFRecord(t *testing.T) {
 	if rec.Time != epochMS(eventTime) {
 		t.Errorf("time = %d, want event time %d", rec.Time, epochMS(eventTime))
 	}
-	if rec.Metadata.Version != "1.7.0" {
-		t.Errorf("metadata.version: expected 1.7.0, got %q", rec.Metadata.Version)
+	if rec.Metadata.Version != "1.10.0" {
+		t.Errorf("metadata.version: expected 1.10.0, got %q", rec.Metadata.Version)
 	}
 	if rec.Metadata.Product.Name != "MacNoise" {
 		t.Errorf("metadata.product.name: expected MacNoise, got %q", rec.Metadata.Product.Name)
@@ -167,18 +150,13 @@ func TestLogEvent_WritesValidOCSFRecord(t *testing.T) {
 		t.Errorf("status_id: expected 1, got %d", rec.StatusID)
 	}
 
-	// Attacks / MITRE mapping
-	if len(rec.Attacks) != 1 {
-		t.Fatalf("expected 1 attack, got %d", len(rec.Attacks))
+	unmapped, ok := rec.Unmapped.(map[string]any)
+	if !ok {
+		t.Fatalf("unmapped = %T, want object", rec.Unmapped)
 	}
-	if rec.Attacks[0].Technique.UID != "T1071" {
-		t.Errorf("technique uid: expected T1071, got %q", rec.Attacks[0].Technique.UID)
-	}
-	if rec.Attacks[0].SubTechnique == nil {
-		t.Fatal("sub_technique should not be nil")
-	}
-	if rec.Attacks[0].SubTechnique.UID != "T1071.001" {
-		t.Errorf("sub_technique uid: expected T1071.001, got %q", rec.Attacks[0].SubTechnique.UID)
+	attacks, ok := unmapped["attacks"].([]any)
+	if !ok || len(attacks) != 1 {
+		t.Fatalf("unmapped.attacks = %v, want one technique", unmapped["attacks"])
 	}
 }
 

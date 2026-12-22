@@ -90,7 +90,7 @@ EDR validation, and detection engineering.`,
 	root.PersistentFlags().BoolVar(&globalDryRun, "dry-run", false, "Preview actions without executing")
 	root.PersistentFlags().BoolVar(&globalNoCleanup, "no-cleanup", false, "Leave module artifacts in place so the persistence itself can be detected")
 	root.PersistentFlags().IntVar(&globalTimeout, "timeout", 30, "Per-module timeout in seconds (0 = no timeout)")
-	root.PersistentFlags().StringVar(&globalAuditLog, "audit-log", "", "Write OCSF 1.7.0 JSONL audit records to file")
+	root.PersistentFlags().StringVar(&globalAuditLog, "audit-log", "", "Write OCSF 1.10.0 JSONL audit records to file")
 	root.PersistentFlags().StringVar(&globalConfig, "config", "", "Config YAML file (default: none)")
 	root.PersistentFlags().StringVar(&globalRunID, "run-id", "", "Correlation ID for this run (auto-generated if omitted)")
 

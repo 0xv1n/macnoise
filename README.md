@@ -91,7 +91,7 @@ macnoise version                              Print version
 | `--dry-run` | false | Preview actions without executing |
 | `--no-cleanup` | false | [Retain artifacts](#retain-artifacts) after execution |
 | `--timeout` | `30` | Per-module timeout in seconds. `0` disables the timeout |
-| `--audit-log` | (none) | Write OCSF 1.7.0 audit records to a JSONL file |
+| `--audit-log` | (none) | Write OCSF 1.10.0 audit records to a JSONL file |
 | `--config` | (none) | Load defaults from a YAML config file |
 | `--run-id` | generated | Set a correlation ID (1-63 ASCII letters or digits, with interior hyphens) |
 
@@ -117,7 +117,7 @@ MacNoise emits its own descriptions of attempted actions to stdout. Your securit
 ./macnoise scenario configs/scenarios/file_flow.yaml --format jsonl --output /tmp/events.jsonl
 ```
 
-Add `--audit-log` to record module execution, prerequisite and cleanup outcomes, and MITRE mappings in [OCSF 1.7.0](https://schema.ocsf.io/) JSONL:
+Add `--audit-log` to record module execution, prerequisite and cleanup outcomes, and MITRE mappings in [OCSF 1.10.0](https://schema.ocsf.io/1.10.0/) JSONL:
 
 ```bash
 ./macnoise scenario configs/scenarios/file_flow.yaml --audit-log /tmp/audit.jsonl

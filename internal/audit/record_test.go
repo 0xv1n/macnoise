@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"os"
 	"testing"
 
 	"github.com/0xv1n/macnoise/pkg/module"
@@ -40,12 +41,12 @@ func TestExtractFile(t *testing.T) {
 			wantType:  2,
 		},
 		{
-			name:      "no known path key still returns a non-nil File",
-			eventType: "plist_modify",
-			subject:   module.Resource("preference", "com.macnoise.test:MacnoiseTest", ""),
-			wantName:  "com.macnoise.test:MacnoiseTest",
-			wantPath:  "",
-			wantType:  1,
+			name:      "mounted volume is a folder",
+			eventType: "volume_mount",
+			subject:   module.Resource("volume", "/Volumes/MacNoise", "/Volumes/MacNoise"),
+			wantName:  "MacNoise",
+			wantPath:  "/Volumes/MacNoise",
+			wantType:  2,
 		},
 	}
 
@@ -119,9 +120,6 @@ func TestExtractProcess(t *testing.T) {
 	}
 }
 
-// LogEvent must populate device on every record, and file/process only for
-// the classes that actually require them (1001/1007) - not spuriously on
-// classes where OCSF doesn't ask for them.
 func TestLogEvent_RequiredFieldsByClass(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -130,10 +128,11 @@ func TestLogEvent_RequiredFieldsByClass(t *testing.T) {
 		subject     module.Subject
 		wantFile    bool
 		wantProcess bool
+		wantDevice  bool
 	}{
-		{"file_activity gets file, no process", "file", "file_create", module.File("/tmp/x.txt"), true, false},
-		{"process_activity gets process, no file", "process", "process_exec", module.Process("sh", "/bin/sh", "id", 0), false, true},
-		{"network_activity gets neither", "network", "tcp_connect", module.Network("127.0.0.1:1", "", ""), false, false},
+		{"file_activity gets file, no process", "file", "file_create", module.File("/tmp/x.txt"), true, false, true},
+		{"known process gets process, no file", "process", "process_fork", module.Process("sh", "/bin/sh", "id", os.Getpid()), false, true, true},
+		{"network_activity gets neither", "network", "tcp_connect", module.Network("127.0.0.1:1", "", ""), false, false, false},
 	}
 
 	for _, tt := range tests {
@@ -152,8 +151,8 @@ func TestLogEvent_RequiredFieldsByClass(t *testing.T) {
 			}
 			rec := records[0]
 
-			if rec.Device == nil {
-				t.Error("device must be populated on every record")
+			if (rec.Device != nil) != tt.wantDevice {
+				t.Errorf("device present = %v, want %v", rec.Device != nil, tt.wantDevice)
 			}
 			if (rec.File != nil) != tt.wantFile {
 				t.Errorf("file present = %v, want %v", rec.File != nil, tt.wantFile)
