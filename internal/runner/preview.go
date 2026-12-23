@@ -40,9 +40,8 @@ func normalizeInvocationParams(gen module.Generator, params module.Params) (modu
 	// bound values are known, without replacing a binding with a default.
 	if len(unresolved) == 0 {
 		if validator, ok := gen.(module.ParamValidator); ok {
-			if err := validator.ValidateParams(normalized); err != nil {
-				return nil, nil, err
-			}
+			// A validation error can quote an individual normalized list item.
+			return normalized, nil, validator.ValidateParams(normalized)
 		}
 	}
 	return normalized, unresolved, nil

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/0xv1n/macnoise/internal/output"
+	"github.com/0xv1n/macnoise/internal/redact"
 	"github.com/0xv1n/macnoise/pkg/module"
 )
 
@@ -47,6 +49,24 @@ func readRecords(t *testing.T, path string) []Record {
 		records = append(records, rec)
 	}
 	return records
+}
+
+func TestAuditWriteFailureRedactsSensitivePath(t *testing.T) {
+	l, path := newTestLogger(t)
+	// Keep the closed file in the logger to exercise a write error with a path.
+	if err := l.f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	values := redact.New("")
+	values.Add(path, module.ParamPath)
+	err := l.LogEvent(module.TelemetryEvent{
+		EventType: "file_read", Outcome: module.OutcomeExecuted, Subject: module.File("public.txt"),
+	}, module.ModuleInfo{Name: "file_read", Category: module.CategoryFile}, nil, EventRedaction{Values: values})
+	for _, got := range []error{err, l.Err()} {
+		if !errors.Is(got, os.ErrClosed) || strings.Contains(got.Error(), filepath.Base(path)) || !strings.Contains(got.Error(), module.RedactedValue) {
+			t.Errorf("write error = %v, want masked path and original cause", got)
+		}
+	}
 }
 
 func TestNewLogger_AppendsToExistingFile(t *testing.T) {

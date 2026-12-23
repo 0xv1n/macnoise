@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/0xv1n/macnoise/internal/audit"
+	"github.com/0xv1n/macnoise/internal/redact"
 	"github.com/0xv1n/macnoise/pkg/module"
 )
 
@@ -76,19 +77,27 @@ func RunScenario(ctx context.Context, path string, emit module.EventEmitter, opt
 // PrepareScenario has already captured the registry and scenario inputs.
 func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, opts Options) (report ScenarioReport, resultErr error) {
 	plan := p.plan
+	values := redact.New(opts.RunID)
+	opts.redactions = values
+	plan.rememberSensitiveLiterals(values)
+	source := plan.path
+	if values.Value(source) == module.RedactedValue {
+		source = module.RedactedValue
+	}
 	start := time.Now().UTC()
 	report = ScenarioReport{
 		SchemaVersion: ScenarioReportVersion,
 		Scenario:      plan.scenario.Name,
-		Source:        plan.path,
+		Source:        source,
 		RunID:         opts.RunID,
 		StartedAt:     start,
 		Status:        "running",
-		Inputs:        reportInputs(plan),
+		Inputs:        reportInputs(plan, values),
 		Steps:         []ScenarioStepReport{},
 	}
 	execution := scenarioExecution{ctx: ctx, registry: p.registry, emit: emit, opts: opts}
 	defer func() {
+		resultErr = values.Error(resultErr)
 		report.FinishedAt = time.Now().UTC()
 		switch {
 		case execution.interrupted:
@@ -125,9 +134,9 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 		}
 		report.Workspace = workspace
 	}
-	fmt.Fprintf(os.Stderr, "Running scenario: %s\n", plan.scenario.Name)
+	fmt.Fprintf(os.Stderr, "Running scenario: %s\n", values.String(plan.scenario.Name))
 	if plan.scenario.Description != "" {
-		fmt.Fprintf(os.Stderr, "  %s\n", plan.scenario.Description)
+		fmt.Fprintf(os.Stderr, "  %s\n", values.String(plan.scenario.Description))
 	}
 
 	execution.workspace = workspace
@@ -135,7 +144,7 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 	if err == nil {
 		var outputs module.Params
 		report.Steps, outputs, err = execution.runPlan(plan, inputValues)
-		report.Outputs = redactScenarioOutputs(outputs, plan.outputs)
+		report.Outputs = redactScenarioOutputs(outputs, plan.outputs, values)
 	}
 	resultErr = err
 
@@ -172,9 +181,9 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 			TotalSteps:  totalSteps,
 		}
 		if resultErr != nil {
-			data.GenerateError = resultErr.Error()
+			data.GenerateError = values.String(resultErr.Error())
 		}
-		_ = opts.AuditLog.LogScenario(plan.scenario.Name, plan.path, data)
+		_ = opts.AuditLog.LogScenario(plan.scenario.Name, source, data, audit.EventRedaction{Values: values})
 	}
 
 	return report, resultErr
@@ -202,6 +211,11 @@ func recordCleanupFailures(reports []ScenarioStepReport, failures map[*ScenarioS
 }
 
 func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Params) ([]ScenarioStepReport, module.Params, error) {
+	for name, binding := range plan.inputs {
+		if binding.sensitive {
+			e.opts.redactions.Add(inputValues[name], binding.typeName)
+		}
+	}
 	reports := make([]ScenarioStepReport, len(plan.steps))
 	stepValues := make(map[string]module.Params)
 	var runErrors []error
@@ -264,8 +278,9 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 			}
 		}
 		report.FinishedAt = time.Now().UTC()
-		report.Outputs = redactOutputs(outputs, step.outputs)
+		report.Outputs = redactOutputs(outputs, step.outputs, e.opts.redactions)
 		stepValues[step.id] = outputs
+		stepErr = e.opts.redactions.Error(stepErr)
 
 		if err := e.ctx.Err(); err != nil {
 			e.interrupted = true
@@ -318,6 +333,23 @@ func sensitiveBindingNames(bindings map[string]valueBinding) []string {
 	return names
 }
 
+func (p *scenarioPlan) rememberSensitiveLiterals(values *redact.Values) {
+	remember := func(bindings map[string]valueBinding) {
+		for _, binding := range bindings {
+			if binding.sensitive {
+				values.Add(binding.literal, binding.typeName)
+			}
+		}
+	}
+	remember(p.inputs)
+	for _, step := range p.steps {
+		remember(step.params)
+		if step.include != nil {
+			step.include.rememberSensitiveLiterals(values)
+		}
+	}
+}
+
 func resolvePlanInputs(bindings map[string]valueBinding, parentInputs module.Params, parentSteps map[string]module.Params, preview bool) (module.Params, error) {
 	values := make(module.Params, len(bindings))
 	for _, name := range sortedKeys(bindings) {
@@ -366,38 +398,38 @@ func resolveBinding(binding valueBinding, inputs module.Params, steps map[string
 	}
 }
 
-func redactOutputs(outputs module.Params, specs map[string]module.OutputSpec) module.Params {
+func redactOutputs(outputs module.Params, specs map[string]module.OutputSpec, values *redact.Values) module.Params {
 	redacted := make(module.Params, len(outputs))
 	for name, value := range outputs {
 		if specs[name].Sensitive {
 			redacted[name] = module.RedactedValue
 		} else {
-			redacted[name] = value
+			redacted[name] = values.Value(value)
 		}
 	}
 	return redacted
 }
 
-func redactScenarioOutputs(outputs module.Params, specs map[string]valueBinding) module.Params {
+func redactScenarioOutputs(outputs module.Params, specs map[string]valueBinding, values *redact.Values) module.Params {
 	redacted := make(module.Params, len(outputs))
 	for name, value := range outputs {
 		if specs[name].sensitive {
 			redacted[name] = module.RedactedValue
 		} else {
-			redacted[name] = value
+			redacted[name] = values.Value(value)
 		}
 	}
 	return redacted
 }
 
-func reportInputs(plan *scenarioPlan) module.Params {
+func reportInputs(plan *scenarioPlan, values *redact.Values) module.Params {
 	inputs := make(module.Params, len(plan.inputs))
 	for name, binding := range plan.inputs {
 		switch {
 		case binding.sensitive:
 			inputs[name] = module.RedactedValue
 		case binding.literal != nil:
-			inputs[name] = binding.literal
+			inputs[name] = values.Value(binding.literal)
 		default:
 			inputs[name] = "<" + binding.label + ">"
 		}

@@ -134,7 +134,9 @@ Run identifiers, previews, and cleanup diagnostics go to stderr. Every telemetry
 | `indeterminate` | The action ran, but nothing can be concluded | `[?]` |
 | `error` | MacNoise itself failed to carry the action out | `[!]` |
 
-A denied TCC probe records an action that the environment refused. An `error` means MacNoise failed to carry out the action. The audit log records the outcome at `unmapped.outcome`. Parameters declared sensitive are replaced with `[REDACTED]` in managed audit parameters, and command-line identity redacts `--param` and `--input` values.
+A denied TCC probe records an action that the environment refused. An `error` means MacNoise failed to carry out the action. The audit log records the outcome at `unmapped.outcome`. Managed audit records, scenario reports, previews, and diagnostics replace known sensitive values with `[REDACTED]`. Audit command-line identity also redacts `--param` and `--input` values.
+
+Raw telemetry on stdout and in `--output` files can contain sensitive arguments, paths, and command output. Treat those streams and files as sensitive data.
 
 Use separate files for telemetry, audit records and the scenario report. None may point to the configuration, scenario or included YAML files.
 

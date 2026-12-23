@@ -108,19 +108,19 @@ func (l *Logger) rememberError(err error) error {
 }
 
 // WrapEmitter returns an EventEmitter that forwards events to emit and also logs each one via LogEvent.
-func (l *Logger) WrapEmitter(emit module.EventEmitter, info module.ModuleInfo, params module.Params, count *int) module.EventEmitter {
+func (l *Logger) WrapEmitter(emit module.EventEmitter, info module.ModuleInfo, params module.Params, count *int, redactions ...EventRedaction) module.EventEmitter {
 	return func(ev module.TelemetryEvent) error {
 		emitErr := emit(ev)
 		l.mu.Lock()
 		*count++
 		l.mu.Unlock()
-		_ = l.LogEvent(ev, info, params) // Err reports audit failures after cleanup.
+		_ = l.LogEvent(ev, info, params, redactions...) // Err reports audit failures after cleanup.
 		return emitErr
 	}
 }
 
 // LogEvent writes an OCSF audit record for a single telemetry event emitted by a module.
-func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, params module.Params) error {
+func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, params module.Params, redactions ...EventRedaction) error {
 	if !ev.Outcome.Valid() {
 		return l.rememberError(fmt.Errorf("audit: event %q has invalid outcome %q", ev.EventType, ev.Outcome))
 	}
@@ -265,11 +265,11 @@ func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, para
 		rec.SrcEndpoint = localEndpoint(l.device)
 	}
 
-	return l.write(rec)
+	return l.write(rec, redactions...)
 }
 
 // LogLifecycle writes an OCSF audit record for a module lifecycle event (prereq, run, dry-run, cleanup).
-func (l *Logger) LogLifecycle(recordType string, info module.ModuleInfo, params module.Params, data LifecycleData) error {
+func (l *Logger) LogLifecycle(recordType string, info module.ModuleInfo, params module.Params, data LifecycleData, redactions ...EventRedaction) error {
 	now := epochMS(time.Now())
 
 	severityID, severity := lifecycleSeverity(data)
@@ -327,11 +327,11 @@ func (l *Logger) LogLifecycle(recordType string, info module.ModuleInfo, params 
 		Unmapped:     unmapped,
 	}
 
-	return l.write(rec)
+	return l.write(rec, redactions...)
 }
 
 // LogScenario writes an OCSF audit record summarising the outcome of a full scenario run.
-func (l *Logger) LogScenario(name, path string, data LifecycleData) error {
+func (l *Logger) LogScenario(name, path string, data LifecycleData, redactions ...EventRedaction) error {
 	now := epochMS(time.Now())
 
 	severityID := 1
@@ -398,11 +398,22 @@ func (l *Logger) LogScenario(name, path string, data LifecycleData) error {
 		},
 	}
 
-	return l.write(rec)
+	return l.write(rec, redactions...)
 }
 
-func (l *Logger) write(rec Record) (err error) {
-	defer func() { _ = l.rememberError(err) }()
+func (l *Logger) write(rec Record, redactions ...EventRedaction) (err error) {
+	for _, redaction := range redactions {
+		unknown := redaction.HasUnpublishedSensitiveOutput != nil && redaction.HasUnpublishedSensitiveOutput()
+		rec.redact(redaction.Values, unknown)
+	}
+	defer func() {
+		if err != nil {
+			for _, redaction := range redactions {
+				err = redaction.Values.Error(err)
+			}
+			_ = l.rememberError(err)
+		}
+	}()
 	b, err := json.Marshal(rec)
 	if err != nil {
 		return fmt.Errorf("audit: marshal record: %w", err)

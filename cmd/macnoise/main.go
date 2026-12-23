@@ -504,7 +504,7 @@ func parseParams(flags []string) (module.Params, error) {
 	for _, f := range flags {
 		parts := strings.SplitN(f, "=", 2)
 		if len(parts) != 2 || parts[0] == "" {
-			return nil, fmt.Errorf("invalid --param %q: expected key=value", f)
+			return nil, fmt.Errorf("invalid parameter: expected key=value")
 		}
 		if existing, exists := p[parts[0]]; exists {
 			if values, ok := existing.([]any); ok {

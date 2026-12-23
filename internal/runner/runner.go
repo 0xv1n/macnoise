@@ -10,11 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/0xv1n/macnoise/internal/audit"
 	"github.com/0xv1n/macnoise/internal/output"
+	"github.com/0xv1n/macnoise/internal/redact"
 	"github.com/0xv1n/macnoise/pkg/module"
 )
 
@@ -43,13 +45,17 @@ type Options struct {
 	cleanupResult        func(string, string)
 	invocationOutput     *module.Params
 	auditSensitiveParams []string
+	redactions           *redact.Values
 }
 
 // ValidateParams applies the same input checks during category preflight and execution.
 func ValidateParams(gen module.Generator, params module.Params) (module.Params, error) {
 	normalized, _, err := normalizeInvocationParams(gen, params)
 	if err != nil {
-		return nil, fmt.Errorf("[%s] params: %w", gen.Info().Name, err)
+		values := redact.New("")
+		rememberSensitiveParams(values, gen.ParamSpecs(), nil, params)
+		rememberSensitiveParams(values, gen.ParamSpecs(), nil, normalized)
+		return nil, fmt.Errorf("[%s] params: %w", gen.Info().Name, values.Error(err))
 	}
 	return normalized, nil
 }
@@ -60,15 +66,26 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 		return fmt.Errorf("run ID: %w", err)
 	}
 	info := gen.Info()
+	specs := gen.ParamSpecs()
+	values := opts.redactions
+	if values == nil {
+		values = redact.New(opts.RunID)
+	}
+	defer func() { resultErr = values.Error(resultErr) }()
+	rememberSensitiveParams(values, specs, opts.auditSensitiveParams, params)
 	normalized, unresolved, err := normalizeInvocationParams(gen, params)
+	rememberSensitiveParams(values, specs, opts.auditSensitiveParams, normalized)
 	if err != nil {
 		return fmt.Errorf("[%s] params: %w", info.Name, err)
 	}
 	params = normalized
-	auditParams := module.RedactParams(gen.ParamSpecs(), params)
-	for _, name := range opts.auditSensitiveParams {
-		if _, ok := auditParams[name]; ok {
+	redaction := audit.EventRedaction{Values: values}
+	auditParams := module.RedactParams(specs, params)
+	for name, value := range auditParams {
+		if slices.Contains(opts.auditSensitiveParams, name) {
 			auditParams[name] = module.RedactedValue
+		} else {
+			auditParams[name] = values.Value(value)
 		}
 	}
 	startTime := time.Now()
@@ -93,30 +110,33 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 	if !opts.DryRun {
 		if err := gen.CheckPrereqs(runCtx, params); err != nil {
 			lifecycle.PrereqResult = "fail"
-			lifecycle.PrereqError = err.Error()
+			lifecycle.PrereqError = values.String(err.Error())
 			if opts.AuditLog != nil {
 				lifecycle.EndTime = time.Now()
-				_ = opts.AuditLog.LogLifecycle("module_prereq_fail", info, auditParams, lifecycle)
+				_ = opts.AuditLog.LogLifecycle("module_prereq_fail", info, auditParams, lifecycle, redaction)
 			}
 			return fmt.Errorf("[%s] prereqs: %w", info.Name, err)
 		}
 	}
 	if opts.DryRun {
 		for _, action := range previewActions(gen, params, unresolved) {
-			fmt.Fprintf(os.Stderr, "[dry-run] [%s] %s\n", info.Name, action)
+			fmt.Fprintf(os.Stderr, "[dry-run] [%s] %s\n", info.Name, values.String(action))
 		}
 		if opts.AuditLog != nil {
 			lifecycle.EndTime = time.Now()
-			_ = opts.AuditLog.LogLifecycle("module_dry_run", info, auditParams, lifecycle)
+			_ = opts.AuditLog.LogLifecycle("module_dry_run", info, auditParams, lifecycle, redaction)
 		}
 		return nil
 	}
 	lifecycle.PrereqResult = "pass"
 
+	collector := newOutputCollector(gen, values)
 	var eventsEmitted int
 	eventEmit := emit
 	if opts.AuditLog != nil {
-		eventEmit = opts.AuditLog.WrapEmitter(emit, info, auditParams, &eventsEmitted)
+		eventEmit = opts.AuditLog.WrapEmitter(emit, info, auditParams, &eventsEmitted, audit.EventRedaction{
+			Values: values, HasUnpublishedSensitiveOutput: collector.hasUnpublishedSensitiveOutput,
+		})
 	}
 	var emitMu sync.Mutex
 	var emitErrs []error
@@ -133,7 +153,6 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 		return err
 	}
 
-	collector := newOutputCollector(gen)
 	runCtx = module.ContextWithOutputSink(runCtx, collector.publish)
 
 	var generateErr error
@@ -154,9 +173,9 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 				defer cancel()
 				if err := gen.Cleanup(cleanupCtx); err != nil {
 					cleanupResult = "error"
-					cleanupErrStr = err.Error()
-					finishErr = fmt.Errorf("[%s] cleanup: %w", info.Name, err)
-					fmt.Fprintf(os.Stderr, "[%s] cleanup error: %v\n", info.Name, err)
+					cleanupErrStr = values.String(err.Error())
+					finishErr = fmt.Errorf("[%s] cleanup: %w", info.Name, values.Error(err))
+					fmt.Fprintf(os.Stderr, "[%s] cleanup error: %s\n", info.Name, cleanupErrStr)
 				}
 			}
 			if opts.cleanupResult != nil {
@@ -168,9 +187,9 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 				lifecycle.CleanupResult = cleanupResult
 				lifecycle.CleanupError = cleanupErrStr
 				if generateErr != nil {
-					lifecycle.GenerateError = generateErr.Error()
+					lifecycle.GenerateError = values.String(generateErr.Error())
 				}
-				_ = opts.AuditLog.LogLifecycle("module_run", info, auditParams, lifecycle)
+				_ = opts.AuditLog.LogLifecycle("module_run", info, auditParams, lifecycle, redaction)
 			}
 			return finishErr
 		}
@@ -202,6 +221,18 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 		generateErr = errors.Join(generateErr, runCtx.Err())
 	}
 	return generateErr
+}
+
+func rememberSensitiveParams(values *redact.Values, specs []module.ParamSpec, bindingNames []string, params module.Params) {
+	for _, spec := range specs {
+		if spec.Sensitive || slices.Contains(bindingNames, spec.Name) {
+			value, ok := params[spec.Name]
+			if !ok {
+				value = spec.Default
+			}
+			values.Add(value, spec.Type)
+		}
+	}
 }
 
 // RunMany sequentially executes each generator in gens, collecting errors without aborting early.
