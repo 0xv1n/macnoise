@@ -73,7 +73,7 @@ func (n *netUDP) Generate(ctx context.Context, params module.Params, emit module
 		if err != nil {
 			return fmt.Errorf("bind local UDP receiver: %w", err)
 		}
-		defer receiver.Close()
+		defer func() { _ = receiver.Close() }()
 		target = receiver.LocalAddr().String()
 	} else {
 		target = net.JoinHostPort(target, strconv.Itoa(port))
@@ -89,7 +89,7 @@ func (n *netUDP) Generate(ctx context.Context, params module.Params, emit module
 	if err != nil {
 		return n.sendFailure(ctx, info, target, local, localTraffic, err, emit)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	if remote, ok := conn.RemoteAddr().(*net.UDPAddr); ok {
 		localTraffic = remote.IP.IsLoopback()
 	}
