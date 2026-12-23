@@ -4,10 +4,10 @@ name: Lazarus Group Emulation
 description: |
   Emulates a representative Lazarus Group (G0032) intrusion sequence on macOS.
   Lazarus (DPRK-attributed) is known for macOS-targeting operations (AppleJeus,
-  BlindingCan) using trojanized apps, dylib injection into legitimate processes,
+  BlindingCan) using trojanized apps, dylib injection attempts,
   launchd service enumeration for discovery, and multi-stage C2.
 
-  Sequence: dropper execution → dylib injection → service discovery → C2 resolution
+  Sequence: dropper execution → dylib injection probe → service discovery → C2 resolution
              → reverse shell attempt → payload staging → LaunchAgent persistence → C2 comms
 
   MITRE ATT&CK techniques: T1059.004, T1574.006, T1057, T1071.004, T1059.004,
@@ -22,11 +22,10 @@ steps:
         - -c
         - "uname -a && sysctl hw.model"
 
-  # T1574.006 — inject dylib into legitimate process (classic Lazarus macOS technique)
+  # T1574.006 - attempt dyld insertion into MacNoise's own executable
   - module: proc_inject
     params:
       dylib_path: "/tmp/macnoise_lazarus.dylib"
-      target: "/usr/bin/true"
 
   # T1007 - enumerate launchd services for discovery and lateral movement planning
   - module: svc_enumerate
