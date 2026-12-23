@@ -132,7 +132,8 @@ steps:
 
   - category: tcc
 
-  - category: credential
+  - id: keychain_access
+    include: keychain_access.yaml
 
   - category: plist
 

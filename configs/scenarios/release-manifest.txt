@@ -1,2 +1,3 @@
 configs/scenarios/process_chain.yaml
 configs/scenarios/ransomware.yaml
+configs/scenarios/keychain_access.yaml

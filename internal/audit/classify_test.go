@@ -72,6 +72,7 @@ func TestClassify(t *testing.T) {
 		// tcc / credential
 		{"credential", "keychain_dump_attempt", 6003, 2},
 		{"credential", "keychain_list", 6003, 2},
+		{"credential", "keychain_target_check", 6003, 2},
 		{"credential", "keychain_unlock_attempt", 6003, 3},
 		{"tcc", "tcc_accessibility_probe", 6003, 2},
 		{"tcc", "tcc_contacts_probe", 6003, 2},

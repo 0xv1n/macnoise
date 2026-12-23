@@ -11,7 +11,7 @@ This reference is generated from the module registry. Use `macnoise info <module
 - [service](#service) (6)
 - [plist](#plist) (2)
 - [evasion](#evasion) (2)
-- [credential](#credential) (1)
+- [credential](#credential) (3)
 - [volume](#volume) (2)
 - [clipboard](#clipboard) (2)
 
@@ -926,24 +926,66 @@ Copies a system utility to a name impersonating a legitimate process and execute
 
 ## credential
 
-### `cred_keychain`
+### `cred_keychain_dump`
 
-Lists configured keychains, then attempts to unlock and dump one concrete keychain
+Attempts to dump a configured user keychain
 
 | Metadata | Value |
 |---|---|
 | Privilege | `none` |
 | Minimum macOS | `12.0` |
 | Tags | `credentials`, `keychain`, `security` |
-| Event types | `keychain_list`, `keychain_unlock_attempt`, `keychain_dump_attempt` |
+| Event types | `keychain_dump_attempt`, `keychain_target_check` |
 | ATT&CK | [T1555.001](https://attack.mitre.org/techniques/T1555/001/) Credentials from Password Stores: Keychain |
 
 #### Parameters
 
 | Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
 |---|---|---|---|---|---|---|---|
-| `keychain_path` | `path` | no | no | - | `"/Users/victim/Library/Keychains/login.keychain-db"` | - | Literal keychain path (defaults to the configured user keychain) |
-| `password` | `string` | no | yes | `""` | `"hunter2"` | - | Password for the unlock attempt (empty commonly produces denial telemetry) |
+| `keychain_path` | `path` | no | no | - | `"/tmp/macnoise-demo.keychain-db"` | - | Literal keychain path (defaults to the configured user keychain) |
+
+### `cred_keychain_list`
+
+Lists configured user keychains and selects one target path
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `credentials`, `keychain`, `security`, `discovery` |
+| Event types | `keychain_list`, `keychain_target_check` |
+| ATT&CK | - |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `keychain_path` | `path` | no | no | - | `"/tmp/macnoise-demo.keychain-db"` | - | Optional literal target path (otherwise selects the configured user keychain) |
+
+#### Outputs
+
+| Name | Type | Sensitive | Description |
+|---|---|---|---|
+| `target_path` | `path` | no | Selected keychain path, empty when none is configured |
+
+### `cred_keychain_unlock`
+
+Attempts to unlock a configured user keychain
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `credentials`, `keychain`, `security` |
+| Event types | `keychain_unlock_attempt`, `keychain_target_check` |
+| ATT&CK | [T1555.001](https://attack.mitre.org/techniques/T1555/001/) Credentials from Password Stores: Keychain |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `keychain_path` | `path` | no | no | - | `"/tmp/macnoise-demo.keychain-db"` | - | Literal keychain path (defaults to the configured user keychain) |
+| `password` | `string` | no | yes | `""` | - | - | Password for the unlock attempt (empty commonly produces denial telemetry) |
 
 ## volume
 
