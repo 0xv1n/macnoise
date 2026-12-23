@@ -31,8 +31,14 @@ func TestAMOSPermissionChangeSetsExecutableBit(t *testing.T) {
 		t.Fatalf("RunScenario = %v, report = %+v", err, report)
 	}
 	path := filepath.Join(workDir, "payload")
-	if report.Outputs["path"] != path {
-		t.Fatalf("reported path = %v, want %s", report.Outputs["path"], path)
+	// The filename is also a sensitive process argument. Only raw telemetry
+	// and the file on disk should retain the full path.
+	if report.Outputs["path"] != module.RedactedValue || len(report.Steps) != 2 {
+		t.Fatalf("expected a redacted path and two steps, got %+v", report)
+	}
+	createdOutputs := report.Steps[0].Outputs
+	if createdOutputs["path"] != module.RedactedValue || createdOutputs["paths"] != module.RedactedValue || createdOutputs["directory"] != workDir {
+		t.Fatalf("expected masked filenames and the original directory, got %v", createdOutputs)
 	}
 	info, err := os.Stat(path)
 	if err != nil || info.Mode().Perm()&0o111 == 0 {
