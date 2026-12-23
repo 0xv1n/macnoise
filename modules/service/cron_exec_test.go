@@ -144,8 +144,8 @@ func TestCronGenerate_InvalidSchedule(t *testing.T) {
 		events = append(events, ev)
 		return nil
 	})
-	if err != nil {
-		t.Fatalf("Generate: %v", err)
+	if err == nil {
+		t.Fatal("Generate succeeded after crontab rejected the schedule")
 	}
 	if len(events) != 2 || events[0].EventType != "cron_job_list" || events[0].Outcome != module.OutcomeExecuted ||
 		events[1].EventType != "cron_job_create" || events[1].Outcome != module.OutcomeError ||

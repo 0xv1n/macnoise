@@ -74,8 +74,9 @@ func (s *svcLaunchDaemon) Generate(ctx context.Context, params module.Params, em
 	loadCmd := exec.CommandContext(ctx, "launchctl", bootstrapArgs(systemDomain, plistPath)...)
 	out, err := loadCmd.CombinedOutput()
 	if err != nil {
-		loadEv = output.WithError(loadEv, fmt.Errorf("%v: %s", err, out))
-		return emit(loadEv)
+		bootstrapErr := fmt.Errorf("launchctl bootstrap %s: %w: %s", systemDomain, err, out)
+		loadEv = output.WithError(loadEv, bootstrapErr)
+		return errors.Join(bootstrapErr, emit(loadEv))
 	}
 	s.loaded = true
 	loadEv.Outcome = module.OutcomeExecuted

@@ -115,7 +115,9 @@ func (s *svcCron) Generate(ctx context.Context, params module.Params, emit modul
 	installCmd := exec.CommandContext(ctx, "crontab", "-")
 	installCmd.Stdin = strings.NewReader(newCrontab)
 	if out, err := installCmd.CombinedOutput(); err != nil {
-		createEv = output.WithError(createEv, fmt.Errorf("%v: %s", err, out))
+		installErr := fmt.Errorf("crontab install: %w: %s", err, out)
+		createEv = output.WithError(createEv, installErr)
+		return errors.Join(installErr, emit(createEv))
 	} else {
 		s.addedEntry = entry
 		createEv.Outcome = module.OutcomeExecuted

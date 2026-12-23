@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/0xv1n/macnoise/pkg/module"
 	"howett.net/plist"
@@ -59,9 +60,7 @@ func TestSvcLaunchAgent_GenerateAndCleanup(t *testing.T) {
 	emit := captureServiceEvents(&events)
 
 	params := module.Params{"label": label, "program": "/usr/bin/true"}
-	if err := s.Generate(context.Background(), params, emit); err != nil {
-		t.Fatalf("Generate: %v", err)
-	}
+	generateErr := s.Generate(context.Background(), params, emit)
 
 	f, err := os.Open(plistPath)
 	if err != nil {
@@ -87,9 +86,18 @@ func TestSvcLaunchAgent_GenerateAndCleanup(t *testing.T) {
 		t.Error("expected a successful launchagent_create event")
 	}
 
-	// launchctl bootstrap is deliberately not asserted: it needs a GUI (Aqua)
-	// session, which a CI runner has no guarantee of, and the module already
-	// treats a bootstrap failure as valid telemetry rather than an error.
+	var loadEvent *module.TelemetryEvent
+	for i := range events {
+		if events[i].EventType == "launchagent_load" {
+			loadEvent = &events[i]
+		}
+	}
+	if loadEvent == nil {
+		t.Fatalf("missing launchagent_load event: %+v", events)
+	}
+	if (loadEvent.Outcome == module.OutcomeError) != (generateErr != nil) {
+		t.Fatalf("Generate = %v, load outcome = %s; they must agree", generateErr, loadEvent.Outcome)
+	}
 
 	if err := s.Cleanup(context.Background()); err != nil {
 		t.Fatalf("Cleanup: %v", err)
@@ -97,4 +105,46 @@ func TestSvcLaunchAgent_GenerateAndCleanup(t *testing.T) {
 	if _, err := os.Stat(plistPath); !os.IsNotExist(err) {
 		t.Errorf("expected plist to be removed after Cleanup, stat err = %v", err)
 	}
+}
+
+func TestSvcLaunchAgent_BootstrapFailure(t *testing.T) {
+	fakeLaunchctlFailure(t)
+	target, err := resolveLaunchdUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	label := fmt.Sprintf("com.macnoise.integrationtest.bootstrapfailure.%d.%d", os.Getpid(), time.Now().UnixNano())
+	plistPath := filepath.Join(target.home, "Library", "LaunchAgents", label+".plist")
+	s := &svcLaunchAgent{}
+	t.Cleanup(func() {
+		_ = s.Cleanup(context.Background())
+	})
+	var events []module.TelemetryEvent
+	err = s.Generate(context.Background(), module.Params{"label": label}, captureServiceEvents(&events))
+	if err == nil {
+		t.Fatal("Generate succeeded after launchctl bootstrap failed")
+	}
+	if len(events) != 2 || events[0].Outcome != module.OutcomeExecuted ||
+		events[1].EventType != "launchagent_load" || events[1].Outcome != module.OutcomeError || events[1].Error == "" {
+		t.Fatalf("events = %+v, want plist creation then bootstrap error", events)
+	}
+	if _, err := os.Stat(plistPath); err != nil {
+		t.Fatalf("plist should exist until cleanup: %v", err)
+	}
+	if err := s.Cleanup(context.Background()); err != nil {
+		t.Fatalf("Cleanup: %v", err)
+	}
+	if _, err := os.Stat(plistPath); !os.IsNotExist(err) {
+		t.Fatalf("plist remains after cleanup: %v", err)
+	}
+}
+
+func fakeLaunchctlFailure(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "launchctl")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\necho simulated bootstrap failure >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
