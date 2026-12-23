@@ -4,16 +4,19 @@ Defense evasion and anti-forensics: log clearing, timestamp manipulation, and hi
 
 ## Modules
 
-### `evade_log_clear`
-Timestomps a staging file via `os.Chtimes`, runs `log erase --all`, and removes real shell history files. With sufficient privileges, the log command erases the real macOS unified logs. By default, history removal targets the current user's `.zsh_history` and `.bash_history`. Maps to T1070.006, T1070.002, T1070.003.
+### `evade_timestomp`
+Creates an owned decoy file and sets its timestamps to 2000-01-01 via `os.Chtimes`. Cleanup removes the unchanged decoy. Maps to T1070.006.
 
-The `history_paths` parameter replaces the default history targets. Cleanup removes the MacNoise-owned timestomp artifact but does not restore erased logs or history files.
+### `evade_log_erase`
+Runs `log erase --all`. Without root, macOS denies the attempt; with sufficient privileges it erases unified logs. A failed command launch is reported as an error. Maps to T1070.002.
+
+### `evade_history_clear`
+Removes real shell history files. By default, the targets are the current user's `.zsh_history` and `.bash_history`; `history_paths` replaces them. Cleanup cannot restore deleted history. Maps to T1070.003.
+
+Run the [anti-forensics scenario](../../configs/scenarios/anti_forensics.yaml) to compose all three actions:
 
 ```bash
-macnoise run evade_log_clear
-macnoise run evade_log_clear \
-  --param history_paths=/Users/test/.zsh_history \
-  --param history_paths=/Users/test/.custom_history
+macnoise scenario configs/scenarios/anti_forensics.yaml --dry-run
 ```
 
 ### `evade_masquerade`

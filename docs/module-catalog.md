@@ -10,7 +10,7 @@ This reference is generated from the module registry. Use `macnoise info <module
 - [tcc](#tcc) (6)
 - [service](#service) (6)
 - [plist](#plist) (2)
-- [evasion](#evasion) (2)
+- [evasion](#evasion) (4)
 - [credential](#credential) (3)
 - [volume](#volume) (2)
 - [clipboard](#clipboard) (2)
@@ -885,24 +885,35 @@ Modifies a user defaults plist key via 'defaults write' to generate plist write 
 
 ## evasion
 
-### `evade_log_clear`
+### `evade_history_clear`
 
-Timestomps a file, attempts unified log erasure, and removes real shell history files
+Removes specified real shell history files
 
 | Metadata | Value |
 |---|---|
 | Privilege | `none` |
 | Minimum macOS | `12.0` |
-| Tags | `evasion`, `anti-forensics`, `timestomp`, `log-clear`, `history` |
-| Event types | `file_timestomp`, `log_erase_attempt`, `history_clear` |
-| ATT&CK | [T1070.006](https://attack.mitre.org/techniques/T1070/006/) Indicator Removal: Timestomp<br>[T1070.002](https://attack.mitre.org/techniques/T1070/002/) Indicator Removal: Clear Linux or Mac System Logs<br>[T1070.003](https://attack.mitre.org/techniques/T1070/003/) Indicator Removal: Clear Command History |
+| Tags | `evasion`, `anti-forensics`, `history` |
+| Event types | `history_clear` |
+| ATT&CK | [T1070.003](https://attack.mitre.org/techniques/T1070/003/) Indicator Removal: Clear Command History |
 
 #### Parameters
 
 | Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
 |---|---|---|---|---|---|---|---|
-| `stage_dir` | `path` | no | no | `"/tmp/macnoise_evasion"` | `"/var/tmp/macnoise_evasion"` | - | Directory for staging evasion artifacts |
 | `history_paths` | `path_list` | no | no | - | `["/Users/test/.zsh_history","/Users/test/.bash_history"]` | - | Real shell history files to remove (defaults to the current user's zsh and bash histories) |
+
+### `evade_log_erase`
+
+Attempts to erase macOS unified logs
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `evasion`, `anti-forensics`, `log-clear` |
+| Event types | `log_erase_attempt` |
+| ATT&CK | [T1070.002](https://attack.mitre.org/techniques/T1070/002/) Indicator Removal: Clear Linux or Mac System Logs |
 
 ### `evade_masquerade`
 
@@ -923,6 +934,24 @@ Copies a system utility to a name impersonating a legitimate process and execute
 | `stage_dir` | `path` | no | no | `"/tmp/macnoise_masquerade"` | `"/var/tmp/macnoise_masquerade"` | - | Directory for the masqueraded binary |
 | `source_binary` | `path` | no | no | `"/usr/bin/true"` | `"/bin/cp"` | - | Benign system utility to copy and run |
 | `masquerade_name` | `string` | no | no | `"com.apple.WindowServer"` | `"mdworker_shared"` | - | Legitimate-looking name to run the copy under |
+
+### `evade_timestomp`
+
+Creates an owned decoy file and sets its timestamps in the past
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `evasion`, `anti-forensics`, `timestomp` |
+| Event types | `file_timestomp` |
+| ATT&CK | [T1070.006](https://attack.mitre.org/techniques/T1070/006/) Indicator Removal: Timestomp |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `stage_dir` | `path` | no | no | `"/tmp/macnoise_evasion"` | `"/var/tmp/macnoise_evasion"` | - | Directory for the owned timestomp decoy |
 
 ## credential
 
