@@ -106,19 +106,23 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 		return report, fmt.Errorf("run ID: %w", err)
 	}
 
-	workspace, err := os.MkdirTemp("", "macnoise-scenario-")
-	if err != nil {
-		return report, fmt.Errorf("scenario: create workspace: %w", err)
-	}
-	if err := os.Chmod(workspace, 0o700); err != nil {
-		secureErr := fmt.Errorf("scenario: secure workspace: %w", err)
-		if removeErr := os.RemoveAll(workspace); removeErr != nil {
-			report.Workspace = workspace
-			secureErr = errors.Join(secureErr, fmt.Errorf("scenario: remove insecure workspace %s: %w", workspace, removeErr))
+	workspace := ""
+	if !opts.DryRun {
+		var err error
+		workspace, err = os.MkdirTemp("", "macnoise-scenario-")
+		if err != nil {
+			return report, fmt.Errorf("scenario: create workspace: %w", err)
 		}
-		return report, secureErr
+		if err := os.Chmod(workspace, 0o700); err != nil {
+			secureErr := fmt.Errorf("scenario: secure workspace: %w", err)
+			if removeErr := os.RemoveAll(workspace); removeErr != nil {
+				report.Workspace = workspace
+				secureErr = errors.Join(secureErr, fmt.Errorf("scenario: remove insecure workspace %s: %w", workspace, removeErr))
+			}
+			return report, secureErr
+		}
+		report.Workspace = workspace
 	}
-	report.Workspace = workspace
 	fmt.Fprintf(os.Stderr, "Running scenario: %s\n", plan.scenario.Name)
 	if plan.scenario.Description != "" {
 		fmt.Fprintf(os.Stderr, "  %s\n", plan.scenario.Description)
@@ -142,10 +146,12 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 		}
 	}
 
-	if opts.NoCleanup {
-		fmt.Fprintf(os.Stderr, "scenario workspace retained at %s (--no-cleanup)\n", workspace)
-	} else if cleanupErr := os.RemoveAll(workspace); cleanupErr != nil {
-		resultErr = errors.Join(resultErr, fmt.Errorf("scenario: remove workspace: %w", cleanupErr))
+	if !opts.DryRun {
+		if opts.NoCleanup {
+			fmt.Fprintf(os.Stderr, "scenario workspace retained at %s (--no-cleanup)\n", workspace)
+		} else if cleanupErr := os.RemoveAll(workspace); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("scenario: remove workspace: %w", cleanupErr))
+		}
 	}
 
 	stepsPassed, stepsFailed, totalSteps := reportCounts(report.Steps)
@@ -153,6 +159,7 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 		data := audit.LifecycleData{
 			StartTime:   start,
 			EndTime:     time.Now().UTC(),
+			DryRun:      opts.DryRun,
 			StepsPassed: stepsPassed,
 			StepsFailed: stepsFailed,
 			TotalSteps:  totalSteps,
