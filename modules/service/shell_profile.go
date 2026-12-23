@@ -21,7 +21,7 @@ const (
 type svcShellProfile struct {
 	targetFile string
 	block      string
-	mode       os.FileMode
+	file       os.FileInfo
 	created    bool
 }
 
@@ -62,19 +62,7 @@ func (s *svcShellProfile) Generate(ctx context.Context, params module.Params, em
 		}
 		target = filepath.Join(home, target[2:])
 	}
-	s.targetFile = target
-	infoBefore, statErr := os.Stat(target)
-	s.created = os.IsNotExist(statErr)
-	if statErr != nil && !s.created {
-		return fmt.Errorf("stat %s: %w", target, statErr)
-	}
-	s.mode = 0o644
-	if infoBefore != nil {
-		s.mode = infoBefore.Mode().Perm()
-	}
-
-	// The run ID rides on the start marker line (Cleanup still matches on the
-	// constant prefix) so a consumer can correlate the profile change.
+	// The run ID on the start marker correlates the profile change to the run.
 	startMarker := shellProfileMarkerStart
 	if runID := module.RunIDFromContext(ctx); runID != "" {
 		startMarker += " mn:" + runID
@@ -82,24 +70,10 @@ func (s *svcShellProfile) Generate(ctx context.Context, params module.Params, em
 	block := fmt.Sprintf("\n%s\n%s\n%s\n", startMarker, payload, shellProfileMarkerEnd)
 
 	ev := output.NewEvent(info, "shell_profile_modify", module.OutcomeError, module.File(target), fmt.Sprintf("appending persistence marker to %s", target))
-	f, err := os.OpenFile(target, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
+	if err := s.appendBlock(target, block); err != nil {
 		ev = output.WithError(ev, err)
 		return errors.Join(err, emit(ev))
 	}
-	written, writeErr := f.WriteString(block)
-	if writeErr == nil && written != len(block) {
-		writeErr = io.ErrShortWrite
-	}
-	closeErr := f.Close()
-	if writeErr == nil {
-		writeErr = closeErr
-	}
-	if writeErr != nil {
-		ev = output.WithError(ev, writeErr)
-		return errors.Join(writeErr, emit(ev))
-	}
-	s.block = block
 
 	ev.Outcome = module.OutcomeExecuted
 	ev.Message = fmt.Sprintf("persistence marker block appended to %s", target)
@@ -111,6 +85,51 @@ func (s *svcShellProfile) Generate(ctx context.Context, params module.Params, em
 	return emit(ev)
 }
 
+func (s *svcShellProfile) appendBlock(target, block string) (err error) {
+	before, err := os.Lstat(target)
+	created := os.IsNotExist(err)
+	flags := os.O_APPEND | os.O_RDWR
+	if created {
+		flags |= os.O_CREATE | os.O_EXCL
+	} else if err != nil {
+		return err
+	} else if !before.Mode().IsRegular() {
+		return fmt.Errorf("profile %s is not a regular file", target)
+	}
+
+	f, err := os.OpenFile(target, flags, 0o644)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	opened, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if created {
+		s.targetFile, s.file, s.created = target, opened, true
+	} else {
+		if !os.SameFile(before, opened) {
+			return fmt.Errorf("profile %s was replaced", target)
+		}
+		data, err := io.ReadAll(f)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(data), block) {
+			return fmt.Errorf("profile %s already contains the marker block", target)
+		}
+	}
+	if err := verifyProfileVersion(target, opened); err != nil {
+		return err
+	}
+	written, err := f.WriteString(block)
+	if written > 0 {
+		s.targetFile, s.file, s.created, s.block = target, opened, created, block
+	}
+	return err
+}
+
 func (s *svcShellProfile) DryRun(params module.Params) []string {
 	target := params.String("target", "~/.zshrc")
 	payload := params.String("payload", "export MACNOISE_PERSIST=1")
@@ -120,41 +139,83 @@ func (s *svcShellProfile) DryRun(params module.Params) []string {
 }
 
 func (s *svcShellProfile) Cleanup(ctx context.Context) error {
-	if s.targetFile == "" || s.block == "" {
+	if s.file == nil {
 		return nil
 	}
-	data, err := os.ReadFile(s.targetFile)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return fmt.Errorf("svc_shell_profile cleanup %s: owned marker target is missing", s.targetFile)
-		}
-		return err
-	}
-	content, err := removeOwnedBlock(string(data), s.block)
-	if err != nil {
+	if err := s.cleanupBlock(); err != nil {
 		return fmt.Errorf("svc_shell_profile cleanup %s: %w", s.targetFile, err)
 	}
+	s.targetFile, s.block, s.file, s.created = "", "", nil, false
+	return nil
+}
+
+func (s *svcShellProfile) cleanupBlock() (err error) {
+	current, err := os.Lstat(s.targetFile)
+	if err != nil {
+		return err
+	}
+	if !current.Mode().IsRegular() || !os.SameFile(s.file, current) {
+		return fmt.Errorf("owned profile was replaced")
+	}
+	f, err := os.OpenFile(s.targetFile, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	opened, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(current, opened) {
+		return fmt.Errorf("owned profile was replaced")
+	}
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return err
+	}
+	content := string(data)
+	if s.block != "" {
+		content, err = removeOwnedBlock(content, s.block)
+		if err != nil {
+			return err
+		}
+	}
+	if err := verifyProfileVersion(s.targetFile, opened); err != nil {
+		return err
+	}
 	if s.created && content == "" {
-		err = os.Remove(s.targetFile)
-	} else {
-		err = os.WriteFile(s.targetFile, []byte(content), s.mode)
+		return os.Remove(s.targetFile)
 	}
-	if err == nil {
-		s.targetFile = ""
-		s.block = ""
+	if s.block == "" {
+		return nil
 	}
-	return err
+	if _, err := f.WriteAt([]byte(content), 0); err != nil {
+		return err
+	}
+	return f.Truncate(int64(len(content)))
+}
+
+func verifyProfileVersion(path string, opened os.FileInfo) error {
+	current, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !current.Mode().IsRegular() || !os.SameFile(opened, current) || current.Mode() != opened.Mode() ||
+		current.Size() != opened.Size() || current.ModTime() != opened.ModTime() {
+		return fmt.Errorf("profile %s changed while it was inspected", path)
+	}
+	return nil
 }
 
 func removeOwnedBlock(content, block string) (string, error) {
-	switch count := strings.Count(content, block); count {
-	case 1:
-		return strings.Replace(content, block, "", 1), nil
-	case 0:
+	start := strings.Index(content, block)
+	if start < 0 {
 		return "", fmt.Errorf("owned marker block was removed or modified")
-	default:
-		return "", fmt.Errorf("owned marker block occurs %d times", count)
 	}
+	if start != strings.LastIndex(content, block) {
+		return "", fmt.Errorf("owned marker block occurs more than once")
+	}
+	return content[:start] + content[start+len(block):], nil
 }
 
 func init() {

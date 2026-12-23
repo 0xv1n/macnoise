@@ -53,12 +53,13 @@ type cleanupTask struct {
 }
 
 type scenarioExecution struct {
-	ctx       context.Context
-	registry  *module.Registry
-	emit      module.EventEmitter
-	opts      Options
-	workspace string
-	cleanups  []cleanupTask
+	ctx         context.Context
+	registry    *module.Registry
+	emit        module.EventEmitter
+	opts        Options
+	workspace   string
+	cleanups    []cleanupTask
+	interrupted bool
 }
 
 // RunScenario preflights and executes a scenario, then returns its report even
@@ -86,10 +87,11 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 		Inputs:        reportInputs(plan),
 		Steps:         []ScenarioStepReport{},
 	}
+	execution := scenarioExecution{ctx: ctx, registry: p.registry, emit: emit, opts: opts}
 	defer func() {
 		report.FinishedAt = time.Now().UTC()
 		switch {
-		case errors.Is(resultErr, context.Canceled), errors.Is(resultErr, context.DeadlineExceeded):
+		case execution.interrupted:
 			report.Status = "interrupted"
 		case resultErr != nil:
 			report.Status = "failed"
@@ -128,7 +130,7 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 		fmt.Fprintf(os.Stderr, "  %s\n", plan.scenario.Description)
 	}
 
-	execution := scenarioExecution{ctx: ctx, registry: p.registry, emit: emit, opts: opts, workspace: workspace}
+	execution.workspace = workspace
 	inputValues, err := resolvePlanInputs(plan.inputs, nil, nil, false)
 	if err == nil {
 		var outputs module.Params
@@ -137,13 +139,18 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 	}
 	resultErr = err
 
+	var cleanupFailures map[*ScenarioStepReport]error
 	for index := len(execution.cleanups) - 1; index >= 0; index-- {
 		task := execution.cleanups[index]
 		if cleanupErr := task.run(); cleanupErr != nil {
-			task.report.Status = "failed"
-			task.report.Error = joinMessage(task.report.Error, cleanupErr.Error())
-			resultErr = errors.Join(resultErr, cleanupErr)
+			if cleanupFailures == nil {
+				cleanupFailures = make(map[*ScenarioStepReport]error)
+			}
+			cleanupFailures[task.report] = cleanupErr
 		}
+	}
+	if len(cleanupFailures) > 0 {
+		resultErr = errors.Join(recordCleanupFailures(report.Steps, cleanupFailures, []error{resultErr})...)
 	}
 
 	if !opts.DryRun {
@@ -167,16 +174,37 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 		if resultErr != nil {
 			data.GenerateError = resultErr.Error()
 		}
-		resultErr = errors.Join(resultErr, opts.AuditLog.LogScenario(plan.scenario.Name, plan.path, data))
+		_ = opts.AuditLog.LogScenario(plan.scenario.Name, plan.path, data)
 	}
 
 	return report, resultErr
 }
 
+// recordCleanupFailures walks reports in reverse execution order, so includes
+// and the scenario retain the order in which descendant cleanups failed.
+func recordCleanupFailures(reports []ScenarioStepReport, failures map[*ScenarioStepReport]error, errs []error) []error {
+	for index := len(reports) - 1; index >= 0; index-- {
+		report := &reports[index]
+		start := len(errs)
+		errs = recordCleanupFailures(report.Steps, failures, errs)
+		if err := failures[report]; err != nil {
+			errs = append(errs, err)
+		}
+		if len(errs) == start {
+			continue
+		}
+		if report.Status != "interrupted" {
+			report.Status = "failed"
+		}
+		report.Error = joinMessage(report.Error, errors.Join(errs[start:]...).Error())
+	}
+	return errs
+}
+
 func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Params) ([]ScenarioStepReport, module.Params, error) {
 	reports := make([]ScenarioStepReport, len(plan.steps))
 	stepValues := make(map[string]module.Params)
-	var runErr error
+	var runErrors []error
 	stopped := false
 
 	for index, step := range plan.steps {
@@ -192,7 +220,8 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 			continue
 		}
 		if err := e.ctx.Err(); err != nil {
-			runErr = errors.Join(runErr, fmt.Errorf("scenario %q interrupted before %s: %w", plan.scenario.Name, step.id, err))
+			e.interrupted = true
+			runErrors = append(runErrors, fmt.Errorf("scenario %q interrupted before %s: %w", plan.scenario.Name, step.id, err))
 			stopped = true
 			continue
 		}
@@ -239,10 +268,11 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 		stepValues[step.id] = outputs
 
 		if err := e.ctx.Err(); err != nil {
+			e.interrupted = true
 			report.Status = "interrupted"
 			interruptedErr := errors.Join(stepErr, err)
 			report.Error = interruptedErr.Error()
-			runErr = errors.Join(runErr, fmt.Errorf("scenario %q interrupted during %s: %w", plan.scenario.Name, step.id, interruptedErr))
+			runErrors = append(runErrors, fmt.Errorf("scenario %q interrupted during %s: %w", plan.scenario.Name, step.id, interruptedErr))
 			stopped = true
 			continue
 		}
@@ -250,7 +280,7 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 			report.Status = "failed"
 			report.Error = stepErr.Error()
 			fmt.Fprintf(os.Stderr, "%s error: %v\n", step.id, stepErr)
-			runErr = errors.Join(runErr, fmt.Errorf("%s: %w", step.id, stepErr))
+			runErrors = append(runErrors, fmt.Errorf("%s: %w", step.id, stepErr))
 			if step.policy == "stop" {
 				stopped = true
 			}
@@ -264,18 +294,18 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 	}
 
 	if e.opts.DryRun {
-		return reports, nil, runErr
+		return reports, nil, errors.Join(runErrors...)
 	}
 	exported := make(module.Params, len(plan.outputs))
 	for name, binding := range plan.outputs {
 		value, err := resolveBinding(binding, inputValues, stepValues, false)
 		if err != nil {
-			runErr = errors.Join(runErr, fmt.Errorf("scenario %q output %q: %w", plan.scenario.Name, name, err))
+			runErrors = append(runErrors, fmt.Errorf("scenario %q output %q: %w", plan.scenario.Name, name, err))
 			continue
 		}
 		exported[name] = value
 	}
-	return reports, exported, runErr
+	return reports, exported, errors.Join(runErrors...)
 }
 
 func sensitiveBindingNames(bindings map[string]valueBinding) []string {

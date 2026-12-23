@@ -49,6 +49,35 @@ func TestFileCreate_GenerateNamedFile(t *testing.T) {
 	}
 }
 
+func TestFileCreate_GeneratedNamesDifferWithinRun(t *testing.T) {
+	dir := t.TempDir()
+	params := module.Params{"base_dir": dir, "count": 1, "prefix": "fixture_"}
+	for i := 0; i < 3; i++ {
+		f := &fileCreate{}
+		t.Cleanup(func() {
+			if err := f.Cleanup(context.Background()); err != nil {
+				t.Error(err)
+			}
+		})
+		ctx, outputs := outputContext()
+		ctx = module.ContextWithRunID(ctx, "shared-run")
+		if err := f.Generate(ctx, params, noopEmit); err != nil {
+			t.Fatalf("Generate invocation %d: %v", i+1, err)
+		}
+		path, ok := outputs["path"].(string)
+		if !ok || !strings.HasPrefix(filepath.Base(path), "fixture_shared-run_") {
+			t.Fatalf("unexpected published path: %v", outputs["path"])
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 3 {
+		t.Fatalf("created %d files, want 3", len(entries))
+	}
+}
+
 func TestFileCreate_NeverOverwritesExistingFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "existing.txt")

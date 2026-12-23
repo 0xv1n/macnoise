@@ -71,7 +71,7 @@ macnoise run file_copy --param source_paths=/tmp/one.txt,/tmp/two.txt --param de
 Reusable recipes under `configs/scenarios/recipes/` provide bounded document, browser, credential-file, and keychain target sets beneath explicit roots. Scenarios connect those target lists to `file_read` or `file_copy`; `file_flow.yaml` connects discovery, read, copy, create, modify, and archive operations through typed paths.
 
 ### `file_archive`
-Archives one existing literal file or directory using `zip` (default), `ditto`, or `tar`, and publishes the archive path. The source is never created, changed, or removed. Existing output paths are rejected. Cleanup removes only the unchanged archive and empty parent directories created by that invocation. Maps to T1560.001. Requires the chosen tool in `PATH`.
+Archives one existing literal file or directory using `zip` (default), `ditto`, or `tar`, and publishes the archive path. The source is never created, changed, or removed. The output path must be absent and outside the source, including through symlink aliases. Cleanup removes only the unchanged archive and empty parent directories created by that invocation. Maps to T1560.001. Requires the chosen tool in `PATH`.
 
 ```bash
 macnoise run file_archive --param source_path=/tmp/stage

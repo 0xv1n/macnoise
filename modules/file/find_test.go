@@ -3,6 +3,7 @@ package file
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/0xv1n/macnoise/pkg/module"
@@ -45,6 +46,35 @@ func TestFileFindBoundsDepthResultsAndSymlinks(t *testing.T) {
 	}
 	if len(events) != 2 {
 		t.Fatalf("events = %d, want one per result", len(events))
+	}
+}
+
+func TestFileFindPermissionAtDepthLimit(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read a mode-zero directory")
+	}
+	root := t.TempDir()
+	child := filepath.Join(root, "blocked")
+	if err := os.Mkdir(child, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(child, 0o700) })
+	for _, tc := range []struct {
+		depth int
+		want  []module.Outcome
+	}{
+		{1, []module.Outcome{module.OutcomeIndeterminate}},
+		{2, []module.Outcome{module.OutcomeDenied, module.OutcomeIndeterminate}},
+	} {
+		ctx, _ := outputContext()
+		var got []module.Outcome
+		err := (&fileFind{}).Generate(ctx, module.Params{"roots": []string{root}, "max_depth": tc.depth}, func(ev module.TelemetryEvent) error {
+			got = append(got, ev.Outcome)
+			return nil
+		})
+		if err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("depth %d: outcomes %v, err %v, want %v", tc.depth, got, err, tc.want)
+		}
 	}
 }
 

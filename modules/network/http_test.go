@@ -116,6 +116,30 @@ func TestHTTPGenerate_MissingBodyFileStopsBeforeRequest(t *testing.T) {
 	}
 }
 
+func TestHTTPRejectsInvalidContentTypeBeforeAttempt(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+	}))
+	defer server.Close()
+
+	mod := &netHTTP{}
+	for _, header := range []string{"text/plain\n", "a\rb", "a\x00b", "a\x7fb"} {
+		params := module.Params{"target": server.URL, "content_type": header}
+		if err := mod.ValidateParams(params); err == nil {
+			t.Errorf("preflight accepted %q", header)
+		}
+		var events []module.TelemetryEvent
+		err := mod.Generate(context.Background(), params, captureNetworkEvents(&events))
+		if err == nil || len(events) != 0 || requests.Load() != 0 {
+			t.Errorf("header %q: error %v, events %d, requests %d", header, err, len(events), requests.Load())
+		}
+	}
+	if err := mod.ValidateParams(module.Params{"content_type": "text/plain;\tcharset=utf-8"}); err != nil {
+		t.Fatalf("valid header rejected: %v", err)
+	}
+}
+
 func TestHTTPGenerate_RefusedIsDenied(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

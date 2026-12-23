@@ -8,7 +8,7 @@ import (
 var errNotRegularFile = errors.New("not a regular file")
 
 func openRegularFile(path string) (*os.File, error) {
-	f, err := openReadOnlyFile(path)
+	f, err := openNonblockingFile(path, os.O_RDONLY)
 	if err != nil {
 		return nil, err
 	}

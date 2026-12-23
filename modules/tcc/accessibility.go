@@ -98,10 +98,10 @@ func (t *tccAccessibility) Generate(ctx context.Context, params module.Params, e
 
 	var probeErr error
 	if err != nil {
-		probeErr = fmt.Errorf("osascript: %v: %s", err, combined)
+		probeErr = fmt.Errorf("osascript: %w: %s", err, combined)
 	}
 	ev = output.WithOutcome(ev, outcome, probeErr)
-	return emit(output.WithDetails(ev, details))
+	return emitProbe(emit, output.WithDetails(ev, details), probeErr)
 }
 
 func (t *tccAccessibility) DryRun(params module.Params) []string {

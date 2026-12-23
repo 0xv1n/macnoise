@@ -2,10 +2,14 @@ package file
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"hash"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/0xv1n/macnoise/internal/output"
@@ -14,12 +18,12 @@ import (
 )
 
 type fileModify struct {
-	targetPath  string
-	origContent []byte
-	origMode    os.FileMode
-	existed     bool
-	version     ownership.File
-	dirs        []ownership.Directory
+	created      ownership.File
+	dirs         []ownership.Directory
+	modifiedPath string
+	before       os.FileInfo
+	modifiedSize int64
+	modifiedHash [sha256.Size]byte
 }
 
 func (f *fileModify) Info() module.ModuleInfo {
@@ -56,67 +60,95 @@ func (f *fileModify) Generate(ctx context.Context, params module.Params, emit mo
 	content := params.String("content", "macnoise modification")
 	info := f.Info()
 
-	f.targetPath = targetPath
-
-	var orig []byte
+	var file *os.File
+	var before os.FileInfo
+	var originalSize int64
+	digest := sha256.New()
 	writePath, err := filepath.EvalSymlinks(targetPath)
 	switch {
 	case os.IsNotExist(err):
-		createdDirs, err2 := ownership.EnsureDirectories(filepath.Dir(targetPath), 0o755)
-		f.dirs = append(f.dirs, createdDirs...)
-		if err2 != nil {
-			ev := output.NewEvent(info, "file_modify", module.OutcomeError, module.File(targetPath), "failed to create parent directory")
-			ev = output.WithError(ev, err2)
-			return errors.Join(err2, emit(ev))
-		}
-		orig = []byte{}
-		writePath = targetPath
-		f.existed = false
-	case err != nil:
-		ev := output.NewEvent(info, "file_modify", module.OutcomeError, module.File(targetPath), fmt.Sprintf("failed to read %s", targetPath))
-		ev = output.WithError(ev, err)
-		return errors.Join(err, emit(ev))
-	default:
-		f.existed = true
-		fileInfo, statErr := os.Stat(writePath)
-		if statErr != nil {
-			return statErr
-		}
-		if !fileInfo.Mode().IsRegular() {
-			return fmt.Errorf("file modify target is not a regular file: %s", targetPath)
-		}
-		orig, err = os.ReadFile(writePath)
+		f.dirs, err = ownership.EnsureDirectories(filepath.Dir(targetPath), 0o755)
 		if err != nil {
-			ev := output.NewEvent(info, "file_modify", module.OutcomeError, module.File(targetPath), fmt.Sprintf("failed to read %s", targetPath))
-			ev = output.WithError(ev, err)
-			return errors.Join(err, emit(ev))
+			err = fmt.Errorf("create parent directory: %w", err)
 		}
-		f.origMode = fileInfo.Mode().Perm()
+	case err == nil:
+		// Cleanup must be able to open the same file for truncation.
+		file, err = openNonblockingFile(writePath, os.O_RDWR)
+		if err == nil {
+			before, err = file.Stat()
+		}
+		if err == nil && !before.Mode().IsRegular() {
+			err = fmt.Errorf("file modify target is not a regular file: %s", targetPath)
+		}
+		if err == nil {
+			originalSize = before.Size()
+			_, err = io.CopyN(digest, file, originalSize)
+		}
 	}
-	f.origContent = orig
 
-	newContent := append(append([]byte(nil), orig...), []byte(fmt.Sprintf("\n%s [%s]", content, time.Now().UTC()))...)
+	addition := fmt.Sprintf("\n%s [%s]", content, time.Now().UTC())
 	ev := output.NewEvent(info, "file_modify", module.OutcomeError, module.File(targetPath), fmt.Sprintf("modifying %s", targetPath))
-	if f.existed {
-		err = os.WriteFile(writePath, newContent, f.origMode)
-		var captureErr error
-		f.version, captureErr = ownership.CaptureFile(writePath)
-		err = errors.Join(err, captureErr)
-	} else {
-		f.version, err = ownership.CreateFile(targetPath, newContent, 0o644)
+	if file != nil {
+		if err == nil {
+			err = f.appendToFile(writePath, before, digest, addition)
+		}
+		err = errors.Join(err, file.Close())
+	} else if err == nil {
+		f.created, err = ownership.CreateFileFrom(targetPath, strings.NewReader(addition), 0o644)
 	}
 	if err != nil {
 		ev = output.WithError(ev, err)
 		return errors.Join(err, emit(ev))
 	}
 	ev.Outcome = module.OutcomeExecuted
-	ev.Message = fmt.Sprintf("modified %s (+%d bytes)", targetPath, len(newContent)-len(orig))
+	ev.Message = fmt.Sprintf("modified %s (+%d bytes)", targetPath, len(addition))
 	ev = output.WithDetails(ev, map[string]any{
 		"path":      targetPath,
-		"orig_size": len(orig),
-		"new_size":  len(newContent),
+		"orig_size": originalSize,
+		"new_size":  originalSize + int64(len(addition)),
 	})
 	return errors.Join(module.PublishOutput(ctx, "path", targetPath), emit(ev))
+}
+
+func (f *fileModify) appendToFile(path string, before os.FileInfo, digest hash.Hash, addition string) (err error) {
+	file, err := openNonblockingFile(path, os.O_WRONLY|os.O_APPEND)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	current, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(before, current) {
+		return fmt.Errorf("file modify conflict: %s was replaced", path)
+	}
+	if err := verifyModifySnapshot(path, before); err != nil {
+		return fmt.Errorf("file modify conflict: %w", err)
+	}
+
+	written, err := file.WriteString(addition)
+	if written > 0 {
+		// Track the version produced by this write, including a partial append.
+		_, _ = io.WriteString(digest, addition[:written])
+		f.modifiedPath = path
+		f.before = before
+		f.modifiedSize = before.Size() + int64(written)
+		copy(f.modifiedHash[:], digest.Sum(nil))
+	}
+	return err
+}
+
+func verifyModifySnapshot(path string, expected os.FileInfo) error {
+	current, err := os.Lstat(path)
+	if err != nil {
+		return fmt.Errorf("inspect %s: %w", path, err)
+	}
+	if !os.SameFile(expected, current) || current.Size() != expected.Size() ||
+		current.Mode() != expected.Mode() || !current.ModTime().Equal(expected.ModTime()) {
+		return fmt.Errorf("%s changed during inspection", path)
+	}
+	return nil
 }
 
 func (f *fileModify) DryRun(params module.Params) []string {
@@ -129,22 +161,39 @@ func (f *fileModify) DryRun(params module.Params) []string {
 }
 
 func (f *fileModify) Cleanup(ctx context.Context) error {
-	if f.targetPath == "" {
-		return nil
+	if f.modifiedPath == "" {
+		return errors.Join(f.created.Remove(), ownership.RemoveDirectories(f.dirs))
 	}
-	if f.existed {
-		if err := f.version.Verify(); err != nil {
-			return err
-		}
-		if err := os.WriteFile(f.version.Path(), f.origContent, f.origMode); err != nil {
-			return err
-		}
-		f.targetPath = ""
-		f.origContent = nil
-		f.version = ownership.File{}
-		return nil
+	file, err := openNonblockingFile(f.modifiedPath, os.O_RDWR)
+	if err != nil {
+		return fmt.Errorf("cleanup conflict: open %s: %w", f.modifiedPath, err)
 	}
-	return errors.Join(f.version.Remove(), ownership.RemoveDirectories(f.dirs))
+	defer func() { _ = file.Close() }()
+	current, err := file.Stat()
+	if err != nil {
+		return fmt.Errorf("cleanup conflict: inspect %s: %w", f.modifiedPath, err)
+	}
+	if !current.Mode().IsRegular() || !os.SameFile(f.before, current) || current.Size() != f.modifiedSize {
+		return fmt.Errorf("cleanup conflict: %s changed after macnoise wrote it", f.modifiedPath)
+	}
+	digest := sha256.New()
+	if _, err := io.CopyN(digest, file, f.modifiedSize); err != nil {
+		return fmt.Errorf("cleanup conflict: read %s: %w", f.modifiedPath, err)
+	}
+	var actual [sha256.Size]byte
+	copy(actual[:], digest.Sum(nil))
+	if actual != f.modifiedHash {
+		return fmt.Errorf("cleanup conflict: %s changed after macnoise wrote it", f.modifiedPath)
+	}
+	if err := verifyModifySnapshot(f.modifiedPath, current); err != nil {
+		return fmt.Errorf("cleanup conflict: %w", err)
+	}
+	if err := file.Truncate(f.before.Size()); err != nil {
+		return err
+	}
+	f.modifiedPath = ""
+	f.before = nil
+	return nil
 }
 
 func init() {

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"slices"
@@ -13,6 +14,7 @@ import (
 
 type svcLoginItem struct {
 	name  string
+	path  string
 	added bool
 }
 
@@ -45,19 +47,27 @@ func (s *svcLoginItem) CheckPrereqs(ctx context.Context, params module.Params) e
 // advertised commands cannot drift from the executed ones.
 
 func makeLoginItemScript(name, path string) string {
-	return fmt.Sprintf(
-		`tell application "System Events" to make login item at end with properties {name:%s, path:%s, hidden:false}`,
-		appleScriptString(name), appleScriptString(path))
+	return fmt.Sprintf(`tell application "System Events"
+	set matches to every login item whose name is %[1]s
+	if (count of matches) is not 0 then error "login item name already exists"
+	make login item at end with properties {name:%[1]s, path:%[2]s, hidden:false}
+end tell`, appleScriptString(name), appleScriptString(path))
 }
 
 func listLoginItemsScript() string {
 	return `tell application "System Events" to get the name of every login item`
 }
 
-func deleteLoginItemScript(name string) string {
-	return fmt.Sprintf(
-		`tell application "System Events" to delete (every login item whose name is %s)`,
-		appleScriptString(name))
+func deleteLoginItemScript(name, path string) string {
+	return fmt.Sprintf(`tell application "System Events"
+	set matches to every login item whose name is %[1]s
+	if (count of matches) is not 1 then error "login item is missing or its name is ambiguous"
+	set ownedItem to item 1 of matches
+	considering case
+		if (name of ownedItem) is not %[1]s or (path of ownedItem) is not %[2]s or (hidden of ownedItem) is not false then error "login item properties changed"
+	end considering
+	delete ownedItem
+end tell`, appleScriptString(name), appleScriptString(path))
 }
 
 // appleScriptString renders a Go string as an AppleScript string literal,
@@ -122,7 +132,6 @@ func (s *svcLoginItem) Generate(ctx context.Context, params module.Params, emit 
 	}
 	targetPath := params.String("path", "/usr/bin/true")
 	info := s.Info()
-	s.name = name
 
 	ev := output.NewEvent(info, "login_item_add", module.OutcomeError, module.Service(name, "gui", targetPath),
 		fmt.Sprintf("adding login item %q -> %s (triggers ES_EVENT_TYPE_NOTIFY_BTM_LAUNCH_ITEM_ADD)", name, targetPath))
@@ -139,7 +148,7 @@ func (s *svcLoginItem) Generate(ctx context.Context, params module.Params, emit 
 
 	switch outcome {
 	case module.OutcomeExecuted:
-		s.added = true
+		s.name, s.path, s.added = name, targetPath, true
 		ev.Message = fmt.Sprintf("added login item %q -> %s (ES_EVENT_TYPE_NOTIFY_BTM_LAUNCH_ITEM_ADD)", name, targetPath)
 		if present, listErr := s.loginItemPresent(ctx, name); listErr == nil {
 			details["verified_present"] = present
@@ -150,10 +159,17 @@ func (s *svcLoginItem) Generate(ctx context.Context, params module.Params, emit 
 		ev.Message = fmt.Sprintf("login item add could not be attempted for %q: no GUI session to run System Events", name)
 	default:
 		ev.Message = fmt.Sprintf("login item add failed for %q", name)
+		if out != "" {
+			err = fmt.Errorf("%w: %s", err, out)
+		}
 	}
 
 	ev = output.WithOutcome(ev, outcome, err)
-	return emit(output.WithDetails(ev, details))
+	emitErr := emit(output.WithDetails(ev, details))
+	if outcome == module.OutcomeError {
+		return errors.Join(err, emitErr)
+	}
+	return emitErr
 }
 
 // loginItemPresent verifies the add landed rather than trusting osascript's
@@ -176,7 +192,7 @@ func (s *svcLoginItem) DryRun(params module.Params) []string {
 	targetPath := params.String("path", "/usr/bin/true")
 	return []string{
 		fmt.Sprintf("osascript -e '%s' -> ES_EVENT_TYPE_NOTIFY_BTM_LAUNCH_ITEM_ADD", makeLoginItemScript(name, targetPath)),
-		fmt.Sprintf("osascript -e '%s'", deleteLoginItemScript(name)),
+		fmt.Sprintf("osascript -e '%s'", deleteLoginItemScript(name, targetPath)),
 	}
 }
 
@@ -187,8 +203,8 @@ func (s *svcLoginItem) Cleanup(ctx context.Context) error {
 	if !s.added || s.name == "" {
 		return nil
 	}
-	if out, err := exec.CommandContext(ctx, "osascript", "-e", deleteLoginItemScript(s.name)).CombinedOutput(); err != nil {
-		return fmt.Errorf("delete login item %q: %v: %s", s.name, err, strings.TrimSpace(string(out)))
+	if out, err := runOsascript(ctx, deleteLoginItemScript(s.name, s.path)); err != nil {
+		return fmt.Errorf("delete login item %q: %w: %s", s.name, err, out)
 	}
 	s.added = false
 	return nil
