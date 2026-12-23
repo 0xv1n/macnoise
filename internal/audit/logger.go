@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
 	"os"
 	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +50,13 @@ type Logger struct {
 // runID is the correlation identifier for this invocation; pass an empty
 // string to have one generated automatically.
 func NewLogger(path, version, runID string) (*Logger, error) {
+	hostname, err := os.Hostname()
+	if err != nil {
+		return nil, fmt.Errorf("audit: hostname: %w", err)
+	}
+	if hostname == "" {
+		return nil, errors.New("audit: hostname is empty")
+	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("audit: open %s: %w", path, err)
@@ -59,7 +69,7 @@ func NewLogger(path, version, runID string) (*Logger, error) {
 		runID:   runID,
 		version: version,
 		actor:   currentActor(),
-		device:  currentDevice(),
+		device:  &OCSFDevice{TypeID: 0, Hostname: hostname},
 	}, nil
 }
 
@@ -94,6 +104,20 @@ func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, para
 		return fmt.Errorf("audit: event %q subject: %w", ev.EventType, err)
 	}
 	cl := Classify(ev.Category, ev.EventType)
+	// OCSF process describes a running instance and requires a real PID, UID,
+	// or CPID. A pre-launch attempt has none, so audit the MacNoise operation
+	// and retain the intended target in unmapped instead.
+	processAttempt := cl.ClassUID == 1007 && (ev.Subject.Process == nil || ev.Subject.Process.PID <= 0)
+	if processAttempt {
+		cl = Classification{6003, "API Activity", 6, "Application Activity", 99, "Other"}
+	}
+	if cl.ActivityID == 99 && cl.ActivityName == "Other" {
+		cl.ActivityName = ev.EventType
+	}
+	typeNameActivity := cl.ActivityName
+	if cl.ActivityID == 99 {
+		typeNameActivity = "Other"
+	}
 	eventTime := ev.Timestamp
 	if eventTime.IsZero() {
 		eventTime = time.Now().UTC()
@@ -101,6 +125,17 @@ func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, para
 
 	st := statusForOutcome(ev.Outcome)
 
+	unmapped := UnmappedData{
+		Module:         info.Name,
+		ModuleCategory: string(info.Category),
+		Params:         map[string]any(params),
+		Privileges:     string(info.Privileges),
+		Outcome:        string(ev.Outcome),
+		Attacks:        mitreToAttacks(info.MITRE),
+	}
+	if processAttempt {
+		unmapped.Subject = &ev.Subject
+	}
 	rec := Record{
 		ActivityID:   cl.ActivityID,
 		ActivityName: cl.ActivityName,
@@ -112,28 +147,57 @@ func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, para
 		Severity:     st.Severity,
 		Time:         epochMS(eventTime),
 		TypeUID:      cl.ClassUID*100 + cl.ActivityID,
-		TypeName:     fmt.Sprintf("%s: %s", cl.ClassName, cl.ActivityName),
+		TypeName:     fmt.Sprintf("%s: %s", cl.ClassName, typeNameActivity),
 		Message:      ev.Message,
 		StatusID:     st.StatusID,
 		Status:       st.Status,
 		Metadata:     l.metadata(),
-		Actor:        l.actor,
-		Device:       l.device,
-		Attacks:      mitreToAttacks(info.MITRE),
-		Unmapped: UnmappedData{
-			Module:         info.Name,
-			ModuleCategory: string(info.Category),
-			Params:         map[string]any(params),
-			Privileges:     string(info.Privileges),
-			Outcome:        string(ev.Outcome),
-		},
+		Unmapped:     unmapped,
 	}
 
 	switch cl.ClassUID {
 	case 1001:
+		rec.Actor = l.actor
+		rec.Device = l.device
 		rec.File = extractFile(ev.EventType, ev.Subject)
 	case 1007:
+		rec.Actor = l.actor
+		rec.Device = l.device
 		rec.Process = extractProcess(ev.Subject, l.actor.Process)
+	case 1006:
+		rec.Actor = l.actor
+		rec.Device = l.device
+		rec.Job = extractJob(ev)
+	case 4001, 4002, 4003:
+		rec.SrcEndpoint = localEndpoint(l.device)
+		if ev.Subject.Network != nil {
+			switch ev.EventType {
+			case "tcp_listen":
+				if endpoint := networkEndpoint(ev.Subject.Network); endpoint != nil {
+					rec.SrcEndpoint = endpoint
+				}
+			case "tcp_accept":
+				rec.SrcEndpoint = networkEndpoint(ev.Subject.Network)
+				rec.DstEndpoint = localEndpoint(l.device)
+			default:
+				if cl.ClassUID != 4003 {
+					rec.DstEndpoint = networkEndpoint(ev.Subject.Network)
+				}
+			}
+			switch cl.ClassUID {
+			case 4002:
+				rec.HTTPRequest = &OCSFHTTPRequest{HTTPMethod: strings.ToUpper(cl.ActivityName), URL: &OCSFURL{URLString: ev.Subject.Network.URL}}
+				if code, ok := ev.Details["status_code"].(int); ok {
+					rec.HTTPResponse = &OCSFHTTPResponse{Code: code}
+				}
+			case 4003:
+				rec.Query = &OCSFDNSQuery{Hostname: ev.Subject.Network.Domain}
+			}
+		}
+	case 6003:
+		rec.Actor = l.actor
+		rec.API = &OCSFAPI{Operation: ev.EventType}
+		rec.SrcEndpoint = localEndpoint(l.device)
 	}
 
 	return l.write(rec)
@@ -163,6 +227,7 @@ func (l *Logger) LogLifecycle(recordType string, info module.ModuleInfo, params 
 		ModuleCategory: string(info.Category),
 		Params:         map[string]any(params),
 		Privileges:     string(info.Privileges),
+		Attacks:        mitreToAttacks(info.MITRE),
 		DryRun:         data.DryRun,
 		PrereqResult:   data.PrereqResult,
 		PrereqError:    data.PrereqError,
@@ -175,7 +240,7 @@ func (l *Logger) LogLifecycle(recordType string, info module.ModuleInfo, params 
 
 	rec := Record{
 		ActivityID:   99,
-		ActivityName: "Other",
+		ActivityName: recordType,
 		CategoryUID:  6,
 		CategoryName: "Application Activity",
 		ClassUID:     6003,
@@ -193,8 +258,8 @@ func (l *Logger) LogLifecycle(recordType string, info module.ModuleInfo, params 
 		Duration:     dur,
 		Metadata:     l.metadata(),
 		Actor:        l.actor,
-		Device:       l.device,
-		Attacks:      mitreToAttacks(info.MITRE),
+		API:          &OCSFAPI{Operation: recordType},
+		SrcEndpoint:  localEndpoint(l.device),
 		Unmapped:     unmapped,
 	}
 
@@ -238,7 +303,7 @@ func (l *Logger) LogScenario(name, path string, data LifecycleData) error {
 
 	rec := Record{
 		ActivityID:   99,
-		ActivityName: "Other",
+		ActivityName: "scenario_run",
 		CategoryUID:  6,
 		CategoryName: "Application Activity",
 		ClassUID:     6003,
@@ -256,7 +321,8 @@ func (l *Logger) LogScenario(name, path string, data LifecycleData) error {
 		Duration:     dur,
 		Metadata:     l.metadata(),
 		Actor:        l.actor,
-		Device:       l.device,
+		API:          &OCSFAPI{Operation: "scenario_run"},
+		SrcEndpoint:  localEndpoint(l.device),
 		Unmapped: ScenarioUnmappedData{
 			ScenarioName:  name,
 			ScenarioFile:  path,
@@ -294,7 +360,7 @@ func (l *Logger) write(rec Record) error {
 
 func (l *Logger) metadata() OCSFMetadata {
 	return OCSFMetadata{
-		Version: "1.7.0",
+		Version: "1.10.0",
 		Product: OCSFProduct{
 			Name:       "MacNoise",
 			Version:    l.version,
@@ -339,14 +405,6 @@ func redactedCommandLine(args []string) string {
 	return strings.Join(redacted, " ")
 }
 
-// currentDevice identifies the local host. type_id is Unknown (0) rather
-// than a guess at Desktop/Laptop, since nothing here can reliably tell them
-// apart; hostname alone satisfies OCSF's "at least one identifying field" rule.
-func currentDevice() *OCSFDevice {
-	hostname, _ := os.Hostname()
-	return &OCSFDevice{TypeID: 0, Hostname: hostname}
-}
-
 // extractFile builds the file object required by OCSF file activity from the
 // event's typed subject.
 func extractFile(eventType string, subject module.Subject) *OCSFFile {
@@ -358,9 +416,17 @@ func extractFile(eventType string, subject module.Subject) *OCSFFile {
 	} else if subject.Resource != nil {
 		name = subject.Resource.Name
 		path = subject.Resource.Path
+		if path != "" {
+			name = filepath.Base(path)
+		}
+	} else if subject.Service != nil {
+		path = subject.Service.Path
+		if path != "" {
+			name = filepath.Base(path)
+		}
 	}
 	typeID := 1 // Regular File
-	if eventType == "dir_create" {
+	if eventType == "dir_create" || (eventType == "volume_mount" && subject.Resource != nil) {
 		typeID = 2 // Folder
 	}
 	if name == "" && path != "" {
@@ -389,7 +455,63 @@ func extractProcess(subject module.Subject, fallback *OCSFProcess) *OCSFProcess 
 	if name == "" {
 		name = s.Command
 	}
-	return &OCSFProcess{PID: s.PID, Name: name, CmdLine: s.Command}
+	return &OCSFProcess{PID: s.PID, Name: name, Path: s.Executable, CmdLine: s.Command}
+}
+
+func localEndpoint(device *OCSFDevice) *OCSFEndpoint {
+	return &OCSFEndpoint{Hostname: device.Hostname}
+}
+
+func networkEndpoint(subject *module.NetworkSubject) *OCSFEndpoint {
+	if subject == nil {
+		return nil
+	}
+	host, port := "", ""
+	if subject.Address != "" {
+		if h, p, err := net.SplitHostPort(subject.Address); err == nil {
+			host, port = h, p
+		} else {
+			host = subject.Address
+		}
+	} else if subject.URL != "" {
+		if u, err := url.Parse(subject.URL); err == nil {
+			host, port = u.Hostname(), u.Port()
+		}
+	} else {
+		host = subject.Domain
+	}
+	if host == "" {
+		return nil
+	}
+	ep := &OCSFEndpoint{}
+	if net.ParseIP(host) != nil {
+		ep.IP = host
+	} else {
+		ep.Hostname = host
+	}
+	if n, err := strconv.Atoi(port); err == nil && n >= 0 && n <= 65535 {
+		ep.Port = n
+	}
+	return ep
+}
+
+func extractJob(ev module.TelemetryEvent) *OCSFJob {
+	job := &OCSFJob{}
+	switch ev.EventType {
+	case "cron_job_create":
+		job.TypeID = 2
+	case "launchagent_load", "launchdaemon_load":
+		job.TypeID = 4
+	}
+	if ev.Subject.Service != nil {
+		if ev.EventType != "cron_job_create" {
+			job.Name = ev.Subject.Service.Name
+		}
+		if ev.Subject.Service.Path != "" {
+			job.File = extractFile(ev.EventType, module.File(ev.Subject.Service.Path))
+		}
+	}
+	return job
 }
 
 func mitreToAttacks(mitre []module.MITRE) []OCSFAttack {

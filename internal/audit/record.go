@@ -1,10 +1,12 @@
-// Package audit provides OCSF 1.7.0-aligned structured audit logging for MacNoise runs.
+// Package audit provides OCSF 1.10.0-aligned structured audit logging for MacNoise runs.
 // Each record captures what MacNoise itself did — which module ran, timing,
 // prereq and cleanup outcomes, MITRE techniques exercised, and events emitted —
 // as opposed to the telemetry events that modules generate for EDR consumption.
 package audit
 
-// Record is a single OCSF 1.7.0-aligned audit log entry written to the audit JSONL file.
+import "github.com/0xv1n/macnoise/pkg/module"
+
+// Record is a single OCSF 1.10.0-aligned audit log entry written to the audit JSONL file.
 type Record struct {
 	ActivityID   int    `json:"activity_id"`
 	ActivityName string `json:"activity_name,omitempty"`
@@ -20,18 +22,24 @@ type Record struct {
 	Message      string `json:"message,omitempty"`
 	// StatusID carries no omitempty because OCSF status_id 0 is Unknown, a
 	// meaningful value for an indeterminate outcome rather than an absent one.
-	StatusID  int          `json:"status_id"`
-	Status    string       `json:"status,omitempty"`
-	StartTime int64        `json:"start_time,omitempty"`
-	EndTime   int64        `json:"end_time,omitempty"`
-	Duration  int64        `json:"duration,omitempty"`
-	Metadata  OCSFMetadata `json:"metadata"`
-	Actor     *OCSFActor   `json:"actor,omitempty"`
-	Device    *OCSFDevice  `json:"device,omitempty"`
-	File      *OCSFFile    `json:"file,omitempty"`
-	Process   *OCSFProcess `json:"process,omitempty"`
-	Attacks   []OCSFAttack `json:"attacks,omitempty"`
-	Unmapped  any          `json:"unmapped,omitempty"`
+	StatusID     int               `json:"status_id"`
+	Status       string            `json:"status,omitempty"`
+	StartTime    int64             `json:"start_time,omitempty"`
+	EndTime      int64             `json:"end_time,omitempty"`
+	Duration     int64             `json:"duration,omitempty"`
+	Metadata     OCSFMetadata      `json:"metadata"`
+	Actor        *OCSFActor        `json:"actor,omitempty"`
+	Device       *OCSFDevice       `json:"device,omitempty"`
+	File         *OCSFFile         `json:"file,omitempty"`
+	Process      *OCSFProcess      `json:"process,omitempty"`
+	SrcEndpoint  *OCSFEndpoint     `json:"src_endpoint,omitempty"`
+	DstEndpoint  *OCSFEndpoint     `json:"dst_endpoint,omitempty"`
+	HTTPRequest  *OCSFHTTPRequest  `json:"http_request,omitempty"`
+	HTTPResponse *OCSFHTTPResponse `json:"http_response,omitempty"`
+	Query        *OCSFDNSQuery     `json:"query,omitempty"`
+	API          *OCSFAPI          `json:"api,omitempty"`
+	Job          *OCSFJob          `json:"job,omitempty"`
+	Unmapped     any               `json:"unmapped,omitempty"`
 }
 
 // OCSFDevice identifies the host macnoise is running on. Required by OCSF for
@@ -48,6 +56,47 @@ type OCSFFile struct {
 	Name   string `json:"name"`
 	Path   string `json:"path,omitempty"`
 	TypeID int    `json:"type_id"`
+}
+
+// OCSFEndpoint identifies a source or destination network endpoint.
+type OCSFEndpoint struct {
+	IP       string `json:"ip,omitempty"`
+	Hostname string `json:"hostname,omitempty"`
+	Domain   string `json:"domain,omitempty"`
+	Port     int    `json:"port,omitempty"`
+}
+
+// OCSFURL carries the URL of an HTTP request.
+type OCSFURL struct {
+	URLString string `json:"url_string"`
+}
+
+// OCSFHTTPRequest describes an HTTP request in a network activity record.
+type OCSFHTTPRequest struct {
+	HTTPMethod string   `json:"http_method"`
+	URL        *OCSFURL `json:"url,omitempty"`
+}
+
+// OCSFHTTPResponse carries the observed HTTP response code.
+type OCSFHTTPResponse struct {
+	Code int `json:"code"`
+}
+
+// OCSFDNSQuery identifies the domain requested by a DNS query.
+type OCSFDNSQuery struct {
+	Hostname string `json:"hostname"`
+}
+
+// OCSFAPI identifies the operation represented by an API activity record.
+type OCSFAPI struct {
+	Operation string `json:"operation"`
+}
+
+// OCSFJob identifies the service job involved in an activity record.
+type OCSFJob struct {
+	Name   string    `json:"name,omitempty"`
+	TypeID int       `json:"type_id"`
+	File   *OCSFFile `json:"file,omitempty"`
 }
 
 // OCSFMetadata carries OCSF product and log metadata embedded in every Record.
@@ -74,6 +123,7 @@ type OCSFActor struct {
 type OCSFProcess struct {
 	PID     int       `json:"pid,omitempty"`
 	Name    string    `json:"name,omitempty"`
+	Path    string    `json:"path,omitempty"`
 	CmdLine string    `json:"cmd_line,omitempty"`
 	User    *OCSFUser `json:"user,omitempty"`
 }
@@ -117,15 +167,17 @@ type UnmappedData struct {
 	// Outcome preserves the four-way event outcome that OCSF status collapses:
 	// status cannot tell a refused action apart from a broken tool, since both
 	// are a Failure of the reported activity.
-	Outcome       string `json:"outcome,omitempty"`
-	DryRun        bool   `json:"dry_run"`
-	PrereqResult  string `json:"prereq_result,omitempty"`
-	PrereqError   string `json:"prereq_error,omitempty"`
-	EventsEmitted int    `json:"events_emitted,omitempty"`
-	CleanupResult string `json:"cleanup_result,omitempty"`
-	CleanupError  string `json:"cleanup_error,omitempty"`
-	ScenarioName  string `json:"scenario_name,omitempty"`
-	ScenarioFile  string `json:"scenario_file,omitempty"`
+	Outcome       string          `json:"outcome,omitempty"`
+	Subject       *module.Subject `json:"subject,omitempty"`
+	Attacks       []OCSFAttack    `json:"attacks,omitempty"`
+	DryRun        bool            `json:"dry_run"`
+	PrereqResult  string          `json:"prereq_result,omitempty"`
+	PrereqError   string          `json:"prereq_error,omitempty"`
+	EventsEmitted int             `json:"events_emitted,omitempty"`
+	CleanupResult string          `json:"cleanup_result,omitempty"`
+	CleanupError  string          `json:"cleanup_error,omitempty"`
+	ScenarioName  string          `json:"scenario_name,omitempty"`
+	ScenarioFile  string          `json:"scenario_file,omitempty"`
 }
 
 // ScenarioUnmappedData holds scenario-level fields for Records written by LogScenario.

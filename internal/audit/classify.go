@@ -64,7 +64,23 @@ func Classify(category, eventType string) Classification {
 	case "masquerade_exec":
 		return Classification{1007, "Process Activity", 1, "System Activity", 1, "Launch"}
 	case "service_enumerate":
+		return Classification{6003, "API Activity", 6, "Application Activity", 5, "List"}
+	case "cron_job_list":
+		return Classification{6003, "API Activity", 6, "Application Activity", 5, "List"}
+	case "launchagent_create", "launchdaemon_create":
+		return Classification{1001, "File System Activity", 1, "System Activity", 1, "Create"}
+	case "login_item_add":
+		return Classification{6003, "API Activity", 6, "Application Activity", 1, "Create"}
+	case "plist_read_prior":
 		return Classification{6003, "API Activity", 6, "Application Activity", 2, "Read"}
+	case "plist_modify":
+		return Classification{6003, "API Activity", 6, "Application Activity", 3, "Update"}
+	case "shell_profile_modify":
+		return Classification{1001, "File System Activity", 1, "System Activity", 3, "Update"}
+	case "xattr_quarantine_set", "xattr_quarantine_remove":
+		return Classification{1001, "File System Activity", 1, "System Activity", 6, "Set Attributes"}
+	case "test_file_create_fail":
+		return Classification{1001, "File System Activity", 1, "System Activity", 1, "Create"}
 	case "volume_image_create":
 		return Classification{1001, "File System Activity", 1, "System Activity", 1, "Create"}
 	case "volume_mount":
@@ -108,8 +124,7 @@ func networkActivity(eventType string) (int, string) {
 
 func processActivity(eventType string) (int, string) {
 	switch eventType {
-	case "process_exec", "process_fork", "osascript_exec",
-		"xattr_quarantine_set", "xattr_quarantine_remove", "spctl_status_check":
+	case "process_exec", "process_fork", "osascript_exec", "spctl_status_check":
 		return 1, "Launch"
 	case "dylib_inject_attempt":
 		return 4, "Inject"
@@ -122,10 +137,12 @@ func fileActivity(eventType string) (int, string) {
 	case "file_create", "dir_create", "file_hide_dotfile", "archive_create",
 		"file_copy", "plist_create", "plist_create_launchagent":
 		return 1, "Create"
-	case "file_read", "plist_read_prior":
+	case "file_read":
 		return 2, "Read"
-	case "file_modify", "plist_modify", "file_encrypt":
+	case "file_modify":
 		return 3, "Update"
+	case "file_encrypt":
+		return 10, "Encrypt"
 	case "file_hide_chflags":
 		return 6, "Set Attributes"
 	case "file_discover", "file_probe":
@@ -136,12 +153,8 @@ func fileActivity(eventType string) (int, string) {
 
 func serviceActivity(eventType string) (int, string) {
 	switch eventType {
-	case "cron_job_create", "launchagent_create", "launchdaemon_create", "login_item_add":
+	case "cron_job_create", "launchagent_load", "launchdaemon_load":
 		return 1, "Create"
-	case "shell_profile_modify":
-		return 2, "Update"
-	case "launchagent_load", "launchdaemon_load":
-		return 6, "Start"
 	}
 	return 99, "Other"
 }
