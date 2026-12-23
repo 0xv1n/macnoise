@@ -90,7 +90,75 @@ func (f *fileArchive) ValidateParams(params module.Params) error {
 	if rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("archive output must be outside source path %s", sourcePath)
 	}
+
+	// Check the literal destination and the cleaned path used to stage the archive.
+	destinations := []string{outputPath}
+	if cleaned := filepath.Clean(outputPath); cleaned != outputPath {
+		destinations = append(destinations, cleaned)
+	}
+	sources := []string{sourcePath}
+	if cleaned := filepath.Clean(sourcePath); params.String("tool", "zip") == "tar" && cleaned != sourcePath {
+		// tar uses the cleaned source parent as its working directory.
+		sources = append(sources, cleaned)
+	}
+	for _, source := range sources {
+		info, err := os.Stat(source)
+		if os.IsNotExist(err) {
+			// A preceding scenario step may still need to create the source.
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("archive source %s: %w", source, err)
+		}
+		for _, destination := range destinations {
+			if err := checkArchiveDestination(info, sourcePath, destination); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
+}
+
+func checkArchiveDestination(source os.FileInfo, sourcePath, destination string) error {
+	ancestor, err := existingArchiveAncestor(destination)
+	if err != nil {
+		return fmt.Errorf("resolve archive output %s: %w", destination, err)
+	}
+	for {
+		info, err := os.Stat(ancestor)
+		if err != nil {
+			return fmt.Errorf("inspect archive output ancestor %s: %w", ancestor, err)
+		}
+		if os.SameFile(source, info) {
+			return fmt.Errorf("archive output must be outside source path %s", sourcePath)
+		}
+		parent := filepath.Dir(ancestor)
+		if parent == ancestor {
+			return nil
+		}
+		ancestor = parent
+	}
+}
+
+func existingArchiveAncestor(path string) (string, error) {
+	for {
+		resolved, err := filepath.EvalSymlinks(path)
+		if err == nil {
+			return filepath.Abs(resolved)
+		}
+		if !os.IsNotExist(err) {
+			return "", err
+		}
+		// Keep '..' components until symlink resolution has interpreted them.
+		parent, _ := filepath.Split(strings.TrimRight(path, string(filepath.Separator)))
+		if parent == "" {
+			parent = "."
+		}
+		if parent == path {
+			return "", err
+		}
+		path = parent
+	}
 }
 
 func (f *fileArchive) Generate(ctx context.Context, params module.Params, emit module.EventEmitter) error {
