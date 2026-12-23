@@ -2,6 +2,7 @@ package tcc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,7 +12,9 @@ import (
 	"github.com/0xv1n/macnoise/pkg/module"
 )
 
-type tccScreenRecording struct{}
+type tccScreenRecording struct {
+	cleanupErr error
+}
 
 func (t *tccScreenRecording) Info() module.ModuleInfo {
 	return module.ModuleInfo{
@@ -56,7 +59,7 @@ func screenCaptureOutcome(err error, bytes int64) module.Outcome {
 	return module.OutcomeIndeterminate
 }
 
-func (t *tccScreenRecording) Generate(ctx context.Context, params module.Params, emit module.EventEmitter) error {
+func (t *tccScreenRecording) Generate(ctx context.Context, params module.Params, emit module.EventEmitter) (resultErr error) {
 	info := t.Info()
 
 	// The capture is written to a temp file, its size recorded, and the file
@@ -72,8 +75,15 @@ func (t *tccScreenRecording) Generate(ctx context.Context, params module.Params,
 		return fmt.Errorf("create temp file: %w", err)
 	}
 	tmpPath := f.Name()
-	_ = f.Close()
-	defer func() { _ = os.Remove(tmpPath) }()
+	defer func() {
+		if err := os.Remove(tmpPath); err != nil && !os.IsNotExist(err) {
+			t.cleanupErr = fmt.Errorf("remove temporary screen capture: %w", err)
+			resultErr = errors.Join(resultErr, t.cleanupErr)
+		}
+	}()
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("close temporary screen capture: %w", err)
+	}
 
 	out, runErr := exec.CommandContext(ctx, "screencapture", "-x", tmpPath).CombinedOutput()
 
@@ -110,7 +120,7 @@ func (t *tccScreenRecording) DryRun(params module.Params) []string {
 	return []string{"screencapture -x <tempfile> then delete it (probes Screen Recording, contents discarded)"}
 }
 
-func (t *tccScreenRecording) Cleanup(ctx context.Context) error { return nil }
+func (t *tccScreenRecording) Cleanup(ctx context.Context) error { return t.cleanupErr }
 
 func init() {
 	module.Register(func() module.Generator { return &tccScreenRecording{} })
