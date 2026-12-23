@@ -131,9 +131,10 @@ func resolveDefaultKeychain(ctx context.Context, listed []string) (string, modul
 
 func keychainTargetEvent(info module.ModuleInfo, action, path string, outcome module.Outcome, err error) module.TelemetryEvent {
 	result := "absent"
-	if outcome == module.OutcomeDenied {
+	switch outcome {
+	case module.OutcomeDenied:
 		result = "denied"
-	} else if outcome == module.OutcomeError {
+	case module.OutcomeError:
 		result = "error"
 	}
 	ev := output.NewEvent(info, info.EventTypes[1], outcome, module.Resource("keychain", "target", path),
