@@ -136,6 +136,8 @@ A denied TCC probe records an action that the environment refused. An `error` me
 
 The audit log appends records across runs. Use `--run-id` to set a correlation identifier, or let MacNoise generate one. For event classification details, see [CONTRIBUTING.md](CONTRIBUTING.md#primitive-modules).
 
+Machine-readable contracts are published for [telemetry events](schemas/telemetry-event-2.0.schema.json) and [scenario reports written after successful preflight](schemas/scenario-report-1.0.schema.json), with versioned examples in [`schemas/examples`](schemas/examples).
+
 ## Run scenarios
 
 Scenarios connect modules into ordered sequences in one YAML file. Preview a scenario, then execute it and write a report:
@@ -207,12 +209,6 @@ MacNoise validates parameter types, names, and references before preview or exec
 Reuse local scenarios with an `include` step. Includes resolve relative to the including file, stay beneath the root scenario directory, reject cycles, and allow at most eight levels. MacNoise creates one private workspace for the run and cleans invoked modules in reverse order. Cleanup removes generated artifacts unless you use `--no-cleanup`, so paths in a report may no longer exist after execution.
 
 Start from the [scenario template](docs/templates/scenario.yaml) for typed inputs, outputs, and connected dataflow.
-
-## Version 1 compatibility
-
-Version 1.0 defines the supported CLI commands and flags, module names and contracts, scenario schema 1, telemetry schema 2.0, and scenario-report schema 1.0. Future incompatible changes to those interfaces require a new major release.
-
-Machine-readable contracts are published for [telemetry events](schemas/telemetry-event-2.0.schema.json) and [scenario reports written after successful preflight](schemas/scenario-report-1.0.schema.json), with versioned examples in [`schemas/examples`](schemas/examples).
 
 ## Contributing
 
