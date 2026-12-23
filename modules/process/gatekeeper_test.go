@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -39,6 +40,9 @@ func TestGatekeeperGenerateRefusesExistingTarget(t *testing.T) {
 }
 
 func TestGatekeeperCleanupRefusesChangedTarget(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("requires macOS xattr and spctl")
+	}
 	path := filepath.Join(t.TempDir(), "target")
 	p := &procGatekeeper{}
 	if err := p.Generate(context.Background(), module.Params{"target_path": path}, func(module.TelemetryEvent) error { return nil }); err != nil {
@@ -58,6 +62,9 @@ func TestGatekeeperCleanupRefusesChangedTarget(t *testing.T) {
 }
 
 func TestGatekeeperCleanup_RemovesTargetFile(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("requires macOS xattr and spctl")
+	}
 	path := filepath.Join(t.TempDir(), "gk_target")
 	p := &procGatekeeper{}
 	if err := p.Generate(context.Background(), module.Params{"target_path": path}, func(module.TelemetryEvent) error { return nil }); err != nil {
@@ -74,6 +81,9 @@ func TestGatekeeperCleanup_RemovesTargetFile(t *testing.T) {
 func TestGatekeeperCleanup_ToleratesMissingAndEmpty(t *testing.T) {
 	if err := (&procGatekeeper{}).Cleanup(context.Background()); err != nil {
 		t.Errorf("Cleanup with no target should be a no-op, got %v", err)
+	}
+	if runtime.GOOS != "darwin" {
+		t.Skip("target setup requires macOS xattr and spctl")
 	}
 	path := filepath.Join(t.TempDir(), "removed")
 	p := &procGatekeeper{}
