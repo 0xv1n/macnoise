@@ -549,7 +549,7 @@ Removes the quarantine extended attribute from one literal file
 
 | Name | Type | Sensitive | Description |
 |---|---|---|---|
-| `path` | `path` | no | Literal file whose quarantine attribute changed |
+| `path` | `path` | no | Literal file checked by this invocation |
 
 ### `file_quarantine_set`
 
@@ -573,7 +573,7 @@ Sets the quarantine extended attribute on one literal file
 
 | Name | Type | Sensitive | Description |
 |---|---|---|---|
-| `path` | `path` | no | Literal file whose quarantine attribute changed |
+| `path` | `path` | no | Literal file checked by this invocation |
 
 ### `file_read`
 

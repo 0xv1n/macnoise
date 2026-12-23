@@ -97,7 +97,7 @@ func (f *fileFind) Generate(ctx context.Context, params module.Params, emit modu
 					outcome = module.OutcomeDenied
 				}
 				ev := output.NewEvent(info, "file_discover", outcome, module.File(path), fmt.Sprintf("cannot inspect %s", path))
-				ev = output.WithError(ev, walkErr)
+				ev = output.WithOutcome(ev, outcome, walkErr)
 				if err := emit(ev); err != nil {
 					return err
 				}
@@ -124,7 +124,7 @@ func (f *fileFind) Generate(ctx context.Context, params module.Params, emit modu
 				depth = strings.Count(rel, string(filepath.Separator)) + 1
 			}
 			if entry.IsDir() {
-				if depth > maxDepth {
+				if depth >= maxDepth {
 					return filepath.SkipDir
 				}
 				return nil

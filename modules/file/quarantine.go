@@ -61,7 +61,7 @@ func quarantineParams() []module.ParamSpec {
 }
 
 func quarantineOutputs() []module.OutputSpec {
-	return []module.OutputSpec{{Name: "path", Description: "Literal file whose quarantine attribute changed", Type: module.ParamPath}}
+	return []module.OutputSpec{{Name: "path", Description: "Literal file checked by this invocation", Type: module.ParamPath}}
 }
 
 func quarantineTarget(params module.Params) (string, error) {
@@ -212,7 +212,8 @@ func (f *fileQuarantineRemove) Generate(ctx context.Context, params module.Param
 		ev := output.NewEvent(info, info.EventTypes[1], module.OutcomeIndeterminate, module.File(path),
 			fmt.Sprintf("quarantine xattr already absent on %s", path))
 		ev.MITRE = []module.MITRE{}
-		return emit(output.WithDetails(ev, map[string]any{"path": path, "xattr": quarantineXattr, "changed": false, "reason": "attribute_absent"}))
+		ev = output.WithDetails(ev, map[string]any{"path": path, "xattr": quarantineXattr, "changed": false, "reason": "attribute_absent"})
+		return errors.Join(emit(ev), module.PublishOutput(ctx, "path", path))
 	}
 	f.change = change
 	if err := runQuarantineXattr(ctx, f.Info(), "remove", path, []string{"-d", quarantineXattr, path}, emit); err != nil {
