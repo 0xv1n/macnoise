@@ -284,6 +284,42 @@ func TestLogLifecycle_ModuleRun(t *testing.T) {
 	}
 }
 
+func TestLogLifecycleDoesNotClaimAnActionTechnique(t *testing.T) {
+	info := module.ModuleInfo{
+		Name:     "file_chown",
+		Category: module.CategoryFile,
+		MITRE:    []module.MITRE{{Technique: "T1222", SubTech: ".002"}},
+	}
+	for _, tc := range []struct {
+		name       string
+		recordType string
+		data       LifecycleData
+	}{
+		{name: "no-op run", recordType: "module_run"},
+		{name: "run with action events", recordType: "module_run", data: LifecycleData{EventsEmitted: 1}},
+		{name: "dry run", recordType: "module_dry_run", data: LifecycleData{DryRun: true}},
+		{name: "prerequisite failure", recordType: "module_prereq_fail", data: LifecycleData{PrereqResult: "fail"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, path := newTestLogger(t)
+			if err := l.LogLifecycle(tc.recordType, info, module.Params{}, tc.data); err != nil {
+				t.Fatal(err)
+			}
+			if err := l.Close(); err != nil {
+				t.Fatal(err)
+			}
+			records := readRecords(t, path)
+			if len(records) != 1 {
+				t.Fatalf("records = %d, want one lifecycle record", len(records))
+			}
+			unmapped := records[0].Unmapped.(map[string]any)
+			if attacks, ok := unmapped["attacks"]; ok {
+				t.Fatalf("lifecycle record claims an action technique: %v", attacks)
+			}
+		})
+	}
+}
+
 func TestLogLifecycle_CleanupFail(t *testing.T) {
 	l, path := newTestLogger(t)
 

@@ -236,7 +236,6 @@ func (l *Logger) LogLifecycle(recordType string, info module.ModuleInfo, params 
 		ModuleCategory: string(info.Category),
 		Params:         map[string]any(params),
 		Privileges:     string(info.Privileges),
-		Attacks:        mitreToAttacks(info.MITRE),
 		DryRun:         data.DryRun,
 		PrereqResult:   data.PrereqResult,
 		PrereqError:    data.PrereqError,
