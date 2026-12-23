@@ -47,14 +47,9 @@ type Options struct {
 
 // ValidateParams applies the same input checks during category preflight and execution.
 func ValidateParams(gen module.Generator, params module.Params) (module.Params, error) {
-	normalized, err := module.NormalizeParams(gen.ParamSpecs(), params)
+	normalized, _, err := normalizeInvocationParams(gen, params)
 	if err != nil {
 		return nil, fmt.Errorf("[%s] params: %w", gen.Info().Name, err)
-	}
-	if validator, ok := gen.(module.ParamValidator); ok {
-		if err := validator.ValidateParams(normalized); err != nil {
-			return nil, fmt.Errorf("[%s] params: %w", gen.Info().Name, err)
-		}
 	}
 	return normalized, nil
 }
@@ -65,10 +60,11 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 		return fmt.Errorf("run ID: %w", err)
 	}
 	info := gen.Info()
-	params, err := ValidateParams(gen, params)
+	normalized, unresolved, err := normalizeInvocationParams(gen, params)
 	if err != nil {
-		return err
+		return fmt.Errorf("[%s] params: %w", info.Name, err)
 	}
+	params = normalized
 	auditParams := module.RedactParams(gen.ParamSpecs(), params)
 	for _, name := range opts.auditSensitiveParams {
 		if _, ok := auditParams[name]; ok {
@@ -105,10 +101,8 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 			return fmt.Errorf("[%s] prereqs: %w", info.Name, err)
 		}
 	}
-	lifecycle.PrereqResult = "pass"
-
 	if opts.DryRun {
-		for _, action := range gen.DryRun(params) {
+		for _, action := range previewActions(gen, params, unresolved) {
 			fmt.Fprintf(os.Stderr, "[dry-run] [%s] %s\n", info.Name, action)
 		}
 		if opts.AuditLog != nil {
@@ -117,6 +111,7 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 		}
 		return nil
 	}
+	lifecycle.PrereqResult = "pass"
 
 	var eventsEmitted int
 	eventEmit := emit
