@@ -73,7 +73,7 @@ func (t *tccContacts) Generate(ctx context.Context, params module.Params, emit m
 
 	ev = output.WithOutcome(ev, eventOutcome(outcome), err)
 	ev = output.WithDetails(ev, details)
-	return emit(ev)
+	return emitProbe(emit, ev, err)
 }
 
 func (t *tccContacts) DryRun(params module.Params) []string {
