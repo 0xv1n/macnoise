@@ -259,7 +259,10 @@ func buildRun(resources commandResources) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer func() { resultErr = errors.Join(resultErr, closeAL()) }()
+			defer func() { resultErr = errors.Join(resultErr, auditLogger.Err(), closeAL()) }()
+			if globalFormat == string(output.FormatJSONL) {
+				cmd.SilenceUsage = true
+			}
 
 			fmt.Fprintf(os.Stderr, "run_id=%s\n", runID)
 
@@ -421,7 +424,10 @@ func buildScenario(resources commandResources) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer func() { resultErr = errors.Join(resultErr, closeAL()) }()
+			defer func() { resultErr = errors.Join(resultErr, auditLogger.Err(), closeAL()) }()
+			if globalFormat == string(output.FormatJSONL) {
+				cmd.SilenceUsage = true
+			}
 
 			fmt.Fprintf(os.Stderr, "run_id=%s\n", runID)
 

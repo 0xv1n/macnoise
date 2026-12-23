@@ -167,7 +167,7 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 		if resultErr != nil {
 			data.GenerateError = resultErr.Error()
 		}
-		resultErr = errors.Join(resultErr, opts.AuditLog.LogScenario(plan.scenario.Name, plan.path, data))
+		_ = opts.AuditLog.LogScenario(plan.scenario.Name, plan.path, data)
 	}
 
 	return report, resultErr
