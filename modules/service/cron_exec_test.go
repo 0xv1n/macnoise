@@ -96,7 +96,7 @@ func TestCronGenerate_InstallAndCleanup(t *testing.T) {
 			}
 			entry := "0 0 1 1 * /usr/bin/true # macnoise " + runID
 			installed, exists := cronRead(t)
-			want := strings.TrimRight(baseline, "\n") + "\n" + entry + "\n"
+			want := baseline + entry + "\n"
 			if !exists || installed != want {
 				t.Fatalf("installed crontab = %q, want %q", installed, want)
 			}
@@ -118,7 +118,7 @@ func TestCronGenerate_InstallAndCleanup(t *testing.T) {
 			if err := s.Cleanup(context.Background()); err != nil {
 				t.Fatalf("Cleanup: %v", err)
 			}
-			want = strings.TrimRight(baseline, "\n") + "\n" + later
+			want = baseline + later
 			if got, _ := cronRead(t); got != want {
 				t.Errorf("crontab after cleanup = %q, want %q", got, want)
 			}

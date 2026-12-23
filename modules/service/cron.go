@@ -112,7 +112,21 @@ func (s *svcCron) Generate(ctx context.Context, params module.Params, emit modul
 	}
 
 	createEv := output.NewEvent(info, "cron_job_create", module.OutcomeError, module.Service("crontab", "user", ""), fmt.Sprintf("adding cron entry: %s", entry))
-	newCrontab := strings.TrimRight(existing, "\n") + "\n" + entry + "\n"
+	if strings.ContainsAny(entry, "\r\n") {
+		err := fmt.Errorf("svc_cron: an entry must occupy exactly one line")
+		return errors.Join(err, emit(output.WithError(createEv, err)))
+	}
+	for _, line := range strings.Split(existing, "\n") {
+		if strings.TrimSpace(line) == strings.TrimSpace(entry) {
+			err := fmt.Errorf("svc_cron: crontab already contains a matching entry")
+			return errors.Join(err, emit(output.WithError(createEv, err)))
+		}
+	}
+	newCrontab := existing
+	if newCrontab != "" && !strings.HasSuffix(newCrontab, "\n") {
+		newCrontab += "\n"
+	}
+	newCrontab += entry + "\n"
 	installCmd := exec.CommandContext(ctx, "crontab", "-")
 	installCmd.Stdin = strings.NewReader(newCrontab)
 	if out, err := installCmd.CombinedOutput(); err != nil {
@@ -151,17 +165,23 @@ func (s *svcCron) Cleanup(ctx context.Context) error {
 		// Leave addedEntry set: we don't know whether our entry is still
 		// installed, so a caller retrying Cleanup should try again rather
 		// than have this silently reported as done.
-		return fmt.Errorf("svc_cron: cleanup cannot safely list crontab, entry %q may still be installed: %v: %s", s.addedEntry, err, strings.TrimSpace(string(out)))
+		return fmt.Errorf("svc_cron: cleanup cannot safely list crontab, entry %q may still be installed: %w: %s", s.addedEntry, err, strings.TrimSpace(string(out)))
 	}
 
 	lines := strings.Split(existing, "\n")
-	filtered := make([]string, 0, len(lines))
-	for _, line := range lines {
-		if strings.TrimSpace(line) != strings.TrimSpace(s.addedEntry) {
-			filtered = append(filtered, line)
+	owned := -1
+	for i, line := range lines {
+		if strings.TrimSpace(line) == strings.TrimSpace(s.addedEntry) {
+			if owned != -1 || line != s.addedEntry {
+				return fmt.Errorf("svc_cron: cleanup conflict: matching entry was modified or duplicated")
+			}
+			owned = i
 		}
 	}
-	newCrontab := strings.Join(filtered, "\n")
+	if owned == -1 {
+		return fmt.Errorf("svc_cron: cleanup conflict: owned entry was removed or modified")
+	}
+	newCrontab := strings.Join(append(lines[:owned], lines[owned+1:]...), "\n")
 	cmd := exec.CommandContext(ctx, "crontab", "-")
 	cmd.Stdin = strings.NewReader(newCrontab)
 	if err := cmd.Run(); err != nil {

@@ -3,11 +3,33 @@ package service
 import (
 	"context"
 	"errors"
+	"os/exec"
 	"strings"
 	"testing"
 
 	"github.com/0xv1n/macnoise/pkg/module"
 )
+
+func TestLoginItemMissingToolReturnsError(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	s := &svcLoginItem{}
+	ctx := context.Background()
+	emitErr := errors.New("emit failed")
+	var events []module.TelemetryEvent
+	err := s.Generate(ctx, nil, func(ev module.TelemetryEvent) error {
+		events = append(events, ev)
+		return emitErr
+	})
+	if !errors.Is(err, exec.ErrNotFound) || !errors.Is(err, emitErr) {
+		t.Errorf("Generate error = %v, want missing tool and emitter errors", err)
+	}
+	if len(events) != 1 || events[0].Outcome != module.OutcomeError || events[0].Error == "" {
+		t.Errorf("events = %+v, want one error event", events)
+	}
+	if err := s.Cleanup(ctx); err != nil {
+		t.Errorf("Cleanup after failed Generate: %v", err)
+	}
+}
 
 // A name or path with a quote must not break out of the AppleScript literal.
 // An unescaped quote silently changes the statement rather than erroring.
@@ -28,8 +50,6 @@ func TestAppleScriptString(t *testing.T) {
 	}
 }
 
-// The make command must name the login item and its target, and stay a single
-// System Events statement.
 func TestMakeLoginItemScript(t *testing.T) {
 	got := makeLoginItemScript("MacNoiseLoginItem", "/usr/bin/true")
 	for _, want := range []string{
@@ -44,10 +64,17 @@ func TestMakeLoginItemScript(t *testing.T) {
 	}
 }
 
-func TestDeleteLoginItemScriptTargetsByName(t *testing.T) {
-	got := deleteLoginItemScript("MacNoiseLoginItem")
-	if !strings.Contains(got, `whose name is "MacNoiseLoginItem"`) {
-		t.Errorf("delete script does not target by name\ngot: %s", got)
+func TestDeleteLoginItemScriptRequiresUniqueUnchangedItem(t *testing.T) {
+	got := deleteLoginItemScript("MacNoiseLoginItem", "/usr/bin/true")
+	for _, want := range []string{
+		`whose name is "MacNoiseLoginItem"`,
+		`if (count of matches) is not 1 then error`,
+		`(path of ownedItem) is not "/usr/bin/true"`,
+		`delete ownedItem`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("delete script missing %q\ngot: %s", want, got)
+		}
 	}
 }
 
@@ -128,7 +155,7 @@ func TestDryRunMatchesExecutedScripts(t *testing.T) {
 
 	for _, want := range []string{
 		makeLoginItemScript("MacNoiseLoginItem", "/usr/bin/true"),
-		deleteLoginItemScript("MacNoiseLoginItem"),
+		deleteLoginItemScript("MacNoiseLoginItem", "/usr/bin/true"),
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("dry run does not advertise %q\ngot:\n%s", want, joined)
