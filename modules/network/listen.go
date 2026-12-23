@@ -19,7 +19,7 @@ type netListen struct {
 func (n *netListen) Info() module.ModuleInfo {
 	return module.ModuleInfo{
 		Name:        "net_listen",
-		EventTypes:  []string{"tcp_listen", "tcp_accept"},
+		EventTypes:  []string{"tcp_listen", "tcp_connect", "tcp_accept"},
 		Description: "Opens a local TCP listener and simulates an inbound connection",
 		Category:    module.CategoryNetwork,
 		Tags:        []string{"tcp", "listen", "inbound"},
@@ -68,21 +68,23 @@ func (n *netListen) Generate(ctx context.Context, params module.Params, emit mod
 		payload += " mn:" + runID
 	}
 
-	go func() {
-		timer := time.NewTimer(200 * time.Millisecond)
-		defer timer.Stop()
-		select {
-		case <-ctx.Done():
-			return
-		case <-timer.C:
+	timer := time.NewTimer(200 * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return errors.Join(ctx.Err(), n.closeListener())
+	case <-timer.C:
+	}
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", target)
+	if err != nil {
+		if ctx.Err() != nil {
+			return errors.Join(ctx.Err(), n.closeListener())
 		}
-		conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", target)
-		if err != nil {
-			return
-		}
-		conn.Write([]byte(payload)) //nolint:errcheck
-		_ = conn.Close()
-	}()
+		failed := output.NewEvent(info, "tcp_connect", module.OutcomeError, module.Network(target, "", ""), fmt.Sprintf("failed to create inbound connection to %s", target))
+		return errors.Join(err, n.closeListener(), emit(output.WithError(failed, err)))
+	}
+	conn.Write([]byte(payload)) //nolint:errcheck
+	_ = conn.Close()
 
 	type acceptResult struct {
 		conn net.Conn
@@ -106,7 +108,8 @@ func (n *netListen) Generate(ctx context.Context, params module.Params, emit mod
 		return errors.Join(ctx.Err(), closeErr)
 	case res := <-acceptCh:
 		if res.err != nil {
-			return nil
+			failed := output.NewEvent(info, "tcp_accept", module.OutcomeError, module.Network(boundAddress, "", ""), fmt.Sprintf("failed to accept on %s", boundAddress))
+			return errors.Join(res.err, n.closeListener(), emit(output.WithError(failed, res.err)))
 		}
 		defer func() { _ = res.conn.Close() }()
 
