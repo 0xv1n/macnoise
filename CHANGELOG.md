@@ -10,6 +10,66 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 > Conventional Commits PR titles - see CONTRIBUTING.md#versioning for the
 > required format. You no longer need to hand-edit this file.
 
+## [2.0.0](https://github.com/0xv1n/macnoise/compare/v1.1.0...v2.0.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cli:** retire run --all and validate selectors and output paths ([#155](https://github.com/0xv1n/macnoise/issues/155))
+
+### Features
+
+* **clipboard:** record read and write activity ([#139](https://github.com/0xv1n/macnoise/issues/139)) ([3709b9f](https://github.com/0xv1n/macnoise/commit/3709b9f09b6397a543e9020de80f3213e914cc17))
+* **file:** add delete and rename telemetry ([#137](https://github.com/0xv1n/macnoise/issues/137)) ([e81f85c](https://github.com/0xv1n/macnoise/commit/e81f85c3d317ffaccb86d7bfa9e9a3bbc1d3e0b3))
+* **file:** add file mode telemetry ([#138](https://github.com/0xv1n/macnoise/issues/138)) ([b92e51b](https://github.com/0xv1n/macnoise/commit/b92e51bad7167640ef859ab54791da02da1f1511))
+* **file:** add ownership telemetry ([#144](https://github.com/0xv1n/macnoise/issues/144)) ([57c0212](https://github.com/0xv1n/macnoise/commit/57c0212d198ec383e5ff83e55757d451d7aecaa4))
+* **network:** emit UDP datagram telemetry ([#134](https://github.com/0xv1n/macnoise/issues/134)) ([f29363c](https://github.com/0xv1n/macnoise/commit/f29363c89d4a5a17e92987f82d875b2975cb7124))
+* **tcc:** add native camera and microphone telemetry ([#140](https://github.com/0xv1n/macnoise/issues/140)) ([f9371e2](https://github.com/0xv1n/macnoise/commit/f9371e25c4ef532f2e998ce64c3e0bd471df386f))
+
+
+### Bug Fixes
+
+* **audit:** align records with OCSF schema 1.10.0 ([#131](https://github.com/0xv1n/macnoise/issues/131)) ([817c091](https://github.com/0xv1n/macnoise/commit/817c091e0a90f89af64fce8a62952037ea4d00a7))
+* **audit:** attribute ATT&CK per emitted event ([#136](https://github.com/0xv1n/macnoise/issues/136)) ([b5c0c6d](https://github.com/0xv1n/macnoise/commit/b5c0c6dc2e1e0e6eaed93384710211f3e0e436c8))
+* **audit:** omit attacks from lifecycle records ([#150](https://github.com/0xv1n/macnoise/issues/150)) ([c4adc07](https://github.com/0xv1n/macnoise/commit/c4adc0745070cc6b8b44c8d736fa1521f0590c02))
+* **cli:** retire run --all and validate selectors and output paths ([#155](https://github.com/0xv1n/macnoise/issues/155)) ([d86cc1a](https://github.com/0xv1n/macnoise/commit/d86cc1af6ea9a287385d29bcc4237162f60426c0))
+* exercise AMOS executable permission change ([#148](https://github.com/0xv1n/macnoise/issues/148)) ([ac6854b](https://github.com/0xv1n/macnoise/commit/ac6854b0f4b55045d634602a641f69f030ac30fb))
+* **file:** honor discovery limits and report unchanged attributes accurately ([#162](https://github.com/0xv1n/macnoise/issues/162)) ([3951aa3](https://github.com/0xv1n/macnoise/commit/3951aa39e50cf7034aac092d2564d64d562bb067))
+* **file:** preserve intervening edits during append and rollback ([#157](https://github.com/0xv1n/macnoise/issues/157)) ([1bc5ec2](https://github.com/0xv1n/macnoise/commit/1bc5ec27437e48def0087be5158917e42021e24a))
+* **file:** prevent generated name collisions and archive path aliases ([#163](https://github.com/0xv1n/macnoise/issues/163)) ([43924e5](https://github.com/0xv1n/macnoise/commit/43924e5f5c8ca509b110cd0323931e2942fc21b5))
+* keep scenario previews artifact-free ([#133](https://github.com/0xv1n/macnoise/issues/133)) ([f272619](https://github.com/0xv1n/macnoise/commit/f272619e0b63528d357f7af124e58d388cd2716f))
+* **network:** reject invalid content type headers before execution ([#160](https://github.com/0xv1n/macnoise/issues/160)) ([c6609ed](https://github.com/0xv1n/macnoise/commit/c6609ed536d186330d1306df10c980e7e72bd5fc))
+* post the AMOS archive bytes ([#126](https://github.com/0xv1n/macnoise/issues/126)) ([d0f68be](https://github.com/0xv1n/macnoise/commit/d0f68be9a64dacda369eb5384a2628e6638d6b93))
+* **process:** record actual child PIDs ([#130](https://github.com/0xv1n/macnoise/issues/130)) ([2e9742b](https://github.com/0xv1n/macnoise/commit/2e9742b26cd0e6a536b7524cfcb0590fa631940e))
+* **process:** report injection launch failures ([#127](https://github.com/0xv1n/macnoise/issues/127)) ([8e451dd](https://github.com/0xv1n/macnoise/commit/8e451dd29ee1ea159198ffb0f8dedaa2d06ef03a))
+* **process:** report tool launch failures ([#141](https://github.com/0xv1n/macnoise/issues/141)) ([7e4ea38](https://github.com/0xv1n/macnoise/commit/7e4ea3871c7fb291cfd5cf318632fbf0ece75164))
+* report listener connection errors ([#129](https://github.com/0xv1n/macnoise/issues/129)) ([b61d4ce](https://github.com/0xv1n/macnoise/commit/b61d4ce70129d3bf0835bc79d486a0ffd5123966))
+* return service install errors ([#125](https://github.com/0xv1n/macnoise/issues/125)) ([9b3f707](https://github.com/0xv1n/macnoise/commit/9b3f707aa879b2b1b5dc3451b9a068e3ee8196b2))
+* **runner:** defer unresolved scenario bindings in previews ([#167](https://github.com/0xv1n/macnoise/issues/167)) ([8a6a58c](https://github.com/0xv1n/macnoise/commit/8a6a58ca73f04beb6ee458504d5787cfa6bda2b2))
+* **runner:** redact sensitive values across managed outputs ([#168](https://github.com/0xv1n/macnoise/issues/168)) ([9f0f6ce](https://github.com/0xv1n/macnoise/commit/9f0f6cec89e879e7f2b4ce70bcdaf8db534db7bc))
+* **runner:** report audit write failures after cleanup ([#165](https://github.com/0xv1n/macnoise/issues/165)) ([ac2b5ad](https://github.com/0xv1n/macnoise/commit/ac2b5adcd2d1284695879c82413417741f393977))
+* **runner:** report scenario failures consistently and join errors once ([#166](https://github.com/0xv1n/macnoise/issues/166)) ([f40d1db](https://github.com/0xv1n/macnoise/commit/f40d1dbe45af0fa0ad005dabd4e041f6f25d25df))
+* **service:** protect user state during cleanup ([#159](https://github.com/0xv1n/macnoise/issues/159)) ([722369c](https://github.com/0xv1n/macnoise/commit/722369cb48fd314a55ade15dad60d45707cf9fea))
+* **tcc:** propagate tool failures and reject nonregular probe inputs ([#156](https://github.com/0xv1n/macnoise/issues/156)) ([1fe2ef4](https://github.com/0xv1n/macnoise/commit/1fe2ef4b1046c102288526b985771313e2603ec9))
+* use self targets for scenario injection ([#128](https://github.com/0xv1n/macnoise/issues/128)) ([d81c710](https://github.com/0xv1n/macnoise/commit/d81c7101a9dacf960c862144d8055356c16cb963))
+* validate run IDs before execution ([#124](https://github.com/0xv1n/macnoise/issues/124)) ([2f82b38](https://github.com/0xv1n/macnoise/commit/2f82b38242bac276917e61936715ef4bb2a9cd8c))
+* verify disk image ownership and report temporary file cleanup failures ([#158](https://github.com/0xv1n/macnoise/issues/158)) ([0f59270](https://github.com/0xv1n/macnoise/commit/0f59270fe2ac12cd8f7a35c587720eb909f92570))
+
+
+### Performance Improvements
+
+* **clipboard:** discard pasteboard bytes as they are counted ([#164](https://github.com/0xv1n/macnoise/issues/164)) ([d78423d](https://github.com/0xv1n/macnoise/commit/d78423d110f7277bb950a85b562b406a9e831dc5))
+* **output:** encode JSONL once per event ([#161](https://github.com/0xv1n/macnoise/issues/161)) ([0e4374b](https://github.com/0xv1n/macnoise/commit/0e4374b541dbb84c6057dff3fb1c75879bedbdb2))
+
+
+### Code Refactoring
+
+* compose file hiding from primitives ([#142](https://github.com/0xv1n/macnoise/issues/142)) ([4969c0e](https://github.com/0xv1n/macnoise/commit/4969c0ec20eb474527505ed8593acd22139d5187))
+* **credential:** split keychain access into modules ([#143](https://github.com/0xv1n/macnoise/issues/143)) ([5dda37c](https://github.com/0xv1n/macnoise/commit/5dda37c85600a83b3203f4db9f9d591a4bd2122c))
+* **evasion:** compose masquerade scenario from primitives ([#146](https://github.com/0xv1n/macnoise/issues/146)) ([599e2fc](https://github.com/0xv1n/macnoise/commit/599e2fcf0b97e10d8144499910f0b0eb71f2f277))
+* **evasion:** split anti-forensics actions ([#145](https://github.com/0xv1n/macnoise/issues/145)) ([6da1ce8](https://github.com/0xv1n/macnoise/commit/6da1ce888a2e78c5019eb1426eedad4cc82ccdbc))
+* **process:** split Gatekeeper quarantine actions ([#147](https://github.com/0xv1n/macnoise/issues/147)) ([4855e82](https://github.com/0xv1n/macnoise/commit/4855e82edc877b5b67f59aaf8ddcd9870c3632e2))
+
 ## [1.1.0](https://github.com/0xv1n/macnoise/compare/v1.0.1...v1.1.0) (2026-12-09)
 
 
