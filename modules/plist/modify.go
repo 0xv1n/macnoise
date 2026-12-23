@@ -30,11 +30,8 @@ func (p *plistModify) Info() module.ModuleInfo {
 		Category:    module.CategoryPlist,
 		Tags:        []string{"plist", "modify", "defaults"},
 		Privileges:  module.PrivilegeNone,
-		MITRE: []module.MITRE{
-			{Technique: "T1543", Name: "Create or Modify System Process"},
-		},
-		Author:   "0xv1n",
-		MinMacOS: "10.10",
+		Author:      "0xv1n",
+		MinMacOS:    "10.10",
 	}
 }
 

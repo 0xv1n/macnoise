@@ -125,13 +125,17 @@ func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, para
 
 	st := statusForOutcome(ev.Outcome)
 
+	mitre := ev.MITRE
+	if mitre == nil {
+		mitre = info.MITRE
+	}
 	unmapped := UnmappedData{
 		Module:         info.Name,
 		ModuleCategory: string(info.Category),
 		Params:         map[string]any(params),
 		Privileges:     string(info.Privileges),
 		Outcome:        string(ev.Outcome),
-		Attacks:        mitreToAttacks(info.MITRE),
+		Attacks:        mitreToAttacks(mitre),
 	}
 	if processAttempt {
 		unmapped.Subject = &ev.Subject

@@ -28,12 +28,8 @@ func (p *plistCreate) Info() module.ModuleInfo {
 		Category:    module.CategoryPlist,
 		Tags:        []string{"plist", "create", "file"},
 		Privileges:  module.PrivilegeNone,
-		MITRE: []module.MITRE{
-			{Technique: "T1543", Name: "Create or Modify System Process"},
-			{Technique: "T1543", SubTech: ".001", Name: "Create or Modify System Process: Launch Agent"},
-		},
-		Author:   "0xv1n",
-		MinMacOS: "10.10",
+		Author:      "0xv1n",
+		MinMacOS:    "10.10",
 	}
 }
 

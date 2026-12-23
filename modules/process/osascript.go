@@ -102,6 +102,11 @@ func (p *procOsascript) Generate(ctx context.Context, params module.Params, emit
 	info := p.Info()
 
 	ev := output.NewEvent(info, "osascript_exec", module.OutcomeError, module.Process("osascript", "/usr/bin/osascript", script, 0), fmt.Sprintf("executing %s via osascript", language))
+	if strings.EqualFold(language, "JavaScript") {
+		ev.MITRE = info.MITRE[1:2]
+	} else {
+		ev.MITRE = info.MITRE[:1]
+	}
 	result, err := subprocess.Run(ctx, "osascript", "-l", language, "-e", script)
 	if ctx.Err() != nil {
 		return ctx.Err()

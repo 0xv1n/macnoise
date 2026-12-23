@@ -41,6 +41,9 @@ func TestTimestomp_BadPath(t *testing.T) {
 	if ev.Outcome != module.OutcomeError {
 		t.Error("expected failure for nonexistent parent dir")
 	}
+	if len(ev.MITRE) != 0 {
+		t.Errorf("failed target creation claims timestomping: %+v", ev.MITRE)
+	}
 }
 
 func TestTimestomp_PreservesExistingTarget(t *testing.T) {
@@ -90,6 +93,9 @@ func TestClearHistory_MissingFileIsIndeterminate(t *testing.T) {
 	}
 	if ev.Outcome != module.OutcomeIndeterminate {
 		t.Fatalf("history clear outcome = %q, want indeterminate", ev.Outcome)
+	}
+	if len(ev.MITRE) != 0 {
+		t.Errorf("absent history claims removal: %+v", ev.MITRE)
 	}
 }
 

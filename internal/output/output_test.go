@@ -203,3 +203,33 @@ func TestNormalizeEventUsesAuthoritativeIdentityAndOneTimestamp(t *testing.T) {
 		t.Errorf("timestamp = %v, want non-zero UTC", got.Timestamp)
 	}
 }
+
+func TestNormalizeEventPreservesEventMITRE(t *testing.T) {
+	info := module.ModuleInfo{Name: "test", Category: module.CategoryFile, MITRE: []module.MITRE{{Technique: "T1074"}}}
+	tests := []struct {
+		name  string
+		mitre []module.MITRE
+		want  string
+	}{
+		{name: "inherits module mapping", want: "T1074"},
+		{name: "uses event mapping", mitre: []module.MITRE{{Technique: "T1070"}}, want: "T1070"},
+		{name: "suppresses setup mapping", mitre: []module.MITRE{}, want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ev := sampleEvent()
+			ev.MITRE = tt.mitre
+			got, err := output.NormalizeEvent(info, ev)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.want == "" {
+				if len(got.MITRE) != 0 {
+					t.Fatalf("MITRE = %+v, want no mapping", got.MITRE)
+				}
+			} else if len(got.MITRE) != 1 || got.MITRE[0].Technique != tt.want {
+				t.Fatalf("MITRE = %+v, want %s", got.MITRE, tt.want)
+			}
+		})
+	}
+}

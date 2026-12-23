@@ -84,6 +84,7 @@ func timestomp(info module.ModuleInfo, target string) (module.TelemetryEvent, ow
 	if err != nil {
 		ev := output.NewEvent(info, "file_timestomp", module.OutcomeError, module.File(target),
 			fmt.Sprintf("failed to create timestomp target: %s", target))
+		ev.MITRE = []module.MITRE{}
 		return output.WithError(ev, err), ownership.File{}, err
 	}
 
@@ -92,6 +93,7 @@ func timestomp(info module.ModuleInfo, target string) (module.TelemetryEvent, ow
 	if err != nil {
 		ev := output.NewEvent(info, "file_timestomp", module.OutcomeDenied, module.File(target),
 			fmt.Sprintf("timestomp denied: %s", target))
+		ev.MITRE = info.MITRE[:1]
 		ev = output.WithOutcome(ev, module.OutcomeDenied, err)
 		return output.WithDetails(ev, map[string]any{
 			"path":         target,
@@ -102,6 +104,7 @@ func timestomp(info module.ModuleInfo, target string) (module.TelemetryEvent, ow
 
 	ev := output.NewEvent(info, "file_timestomp", module.OutcomeExecuted, module.File(target),
 		fmt.Sprintf("timestomped %s to %s", target, past.Format("2006-01-02")))
+	ev.MITRE = info.MITRE[:1]
 	return output.WithDetails(ev, map[string]any{
 		"path":         target,
 		"target_mtime": past.Format(time.RFC3339),
@@ -122,6 +125,7 @@ func logErase(ctx context.Context, info module.ModuleInfo) module.TelemetryEvent
 		ev := output.NewEvent(info, "log_erase_attempt", module.OutcomeDenied,
 			module.Process("log", "/usr/bin/log", "log erase --all", pid),
 			"log erase --all denied (expected without root)")
+		ev.MITRE = info.MITRE[1:2]
 		ev = output.WithOutcome(ev, module.OutcomeDenied, err)
 		return output.WithDetails(ev, map[string]any{
 			"command":   "log erase --all",
@@ -133,6 +137,7 @@ func logErase(ctx context.Context, info module.ModuleInfo) module.TelemetryEvent
 	ev := output.NewEvent(info, "log_erase_attempt", module.OutcomeExecuted,
 		module.Process("log", "/usr/bin/log", "log erase --all", pid),
 		"log erase --all succeeded")
+	ev.MITRE = info.MITRE[1:2]
 	return output.WithDetails(ev, map[string]any{
 		"command":   "log erase --all",
 		"output":    string(out),
@@ -145,6 +150,7 @@ func logErase(ctx context.Context, info module.ModuleInfo) module.TelemetryEvent
 func clearHistory(info module.ModuleInfo, path string) (module.TelemetryEvent, error) {
 	ev := output.NewEvent(info, "history_clear", module.OutcomeError, module.File(path),
 		fmt.Sprintf("removing shell history: %s", path))
+	ev.MITRE = info.MITRE[2:3]
 	err := os.Remove(path)
 	switch {
 	case err == nil:
@@ -152,6 +158,7 @@ func clearHistory(info module.ModuleInfo, path string) (module.TelemetryEvent, e
 		ev.Message = fmt.Sprintf("shell history removed: %s", path)
 	case os.IsNotExist(err):
 		ev = output.WithOutcome(ev, module.OutcomeIndeterminate, err)
+		ev.MITRE = []module.MITRE{}
 		ev.Message = fmt.Sprintf("shell history was not present: %s", path)
 	case os.IsPermission(err):
 		ev = output.WithOutcome(ev, module.OutcomeDenied, err)

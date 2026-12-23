@@ -26,6 +26,7 @@ func (p *procSignal) Generate(ctx context.Context, params module.Params, emit mo
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		ev := output.NewEvent(info, "process_fork", module.OutcomeError, module.Process("sh", "/bin/sh", targetCmd, 0), "failed to fork target process")
+		ev.MITRE = []module.MITRE{}
 		ev = output.WithError(ev, err)
 		return errors.Join(err, emit(ev))
 	}
@@ -60,6 +61,7 @@ func (p *procSignal) Generate(ctx context.Context, params module.Params, emit mo
 	}()
 
 	forkEv := output.NewEvent(info, "process_fork", module.OutcomeExecuted, module.Process("sh", "/bin/sh", targetCmd, pid), fmt.Sprintf("forked %q as PID %d", targetCmd, pid))
+	forkEv.MITRE = []module.MITRE{}
 	forkEv = output.WithDetails(forkEv, map[string]any{"pid": pid, "command": targetCmd})
 	if err := emit(forkEv); err != nil {
 		return err

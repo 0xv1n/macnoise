@@ -65,6 +65,10 @@ func TestLogClearGenerate_RealExecution(t *testing.T) {
 		if events[i].EventType != kind || events[i].Outcome == module.OutcomeError {
 			t.Errorf("event %d = %+v", i, events[i])
 		}
+		wantSubTech := []string{".006", ".002", ".003", ".003"}[i]
+		if len(events[i].MITRE) != 1 || events[i].MITRE[0].Technique != "T1070" || events[i].MITRE[0].SubTech != wantSubTech {
+			t.Errorf("event %d MITRE = %+v, want T1070%s", i, events[i].MITRE, wantSubTech)
+		}
 	}
 	if events[1].Outcome != module.OutcomeDenied || events[1].Error == "" {
 		t.Errorf("log erase = %+v, want denied", events[1])

@@ -2,6 +2,7 @@ package audit
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/0xv1n/macnoise/internal/output"
 	"github.com/0xv1n/macnoise/pkg/module"
 )
 
@@ -157,6 +159,58 @@ func TestLogEvent_WritesValidOCSFRecord(t *testing.T) {
 	attacks, ok := unmapped["attacks"].([]any)
 	if !ok || len(attacks) != 1 {
 		t.Fatalf("unmapped.attacks = %v, want one technique", unmapped["attacks"])
+	}
+}
+
+func TestLogEventMatchesEmittedEventMITRE(t *testing.T) {
+	info := module.ModuleInfo{Name: "file_test", Category: module.CategoryFile, MITRE: []module.MITRE{{Technique: "T1074", Name: "Data Staged"}}}
+	tests := []struct {
+		name  string
+		mitre []module.MITRE
+		want  string
+	}{
+		{name: "inherits module mapping", want: "T1074"},
+		{name: "uses event mapping", mitre: []module.MITRE{{Technique: "T1070", Name: "Indicator Removal"}}, want: "T1070"},
+		{name: "suppresses setup mapping", mitre: []module.MITRE{}, want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l, path := newTestLogger(t)
+			ev := output.NewEvent(info, "file_create", module.OutcomeExecuted, module.File("/tmp/decoy"), "created decoy")
+			ev.MITRE = tt.mitre
+			ev, err := output.NormalizeEvent(info, ev)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := l.LogEvent(ev, info, nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := l.Close(); err != nil {
+				t.Fatal(err)
+			}
+			var stdout bytes.Buffer
+			if err := output.NewEmitter(output.FormatJSONL, &stdout).Emit(ev); err != nil {
+				t.Fatal(err)
+			}
+			var emitted map[string]any
+			if err := json.Unmarshal(stdout.Bytes(), &emitted); err != nil {
+				t.Fatal(err)
+			}
+			record := readRecords(t, path)[0]
+			unmapped := record.Unmapped.(map[string]any)
+			if tt.want == "" {
+				if emitted["mitre"] != nil || unmapped["attacks"] != nil {
+					t.Fatalf("setup event has ATT&CK mapping in event or audit: %v / %v", emitted["mitre"], unmapped["attacks"])
+				}
+				return
+			}
+			mitre := emitted["mitre"].([]any)[0].(map[string]any)
+			attacks := unmapped["attacks"].([]any)[0].(map[string]any)
+			technique := attacks["technique"].(map[string]any)
+			if mitre["Technique"] != tt.want || technique["uid"] != tt.want {
+				t.Fatalf("event/audit technique = %v/%v, want %s", mitre["Technique"], technique["uid"], tt.want)
+			}
+		})
 	}
 }
 

@@ -49,6 +49,13 @@ func TestOsascriptGenerate_Execution(t *testing.T) {
 			if ev.Subject.Process.PID <= 0 {
 				t.Errorf("process PID = %d, want launched osascript PID", ev.Subject.Process.PID)
 			}
+			wantSubTech := ".002"
+			if tt.language == "JavaScript" {
+				wantSubTech = ".007"
+			}
+			if len(ev.MITRE) != 1 || ev.MITRE[0].Technique != "T1059" || ev.MITRE[0].SubTech != wantSubTech {
+				t.Errorf("MITRE = %+v, want T1059%s", ev.MITRE, wantSubTech)
+			}
 			comment := "-- mn:osascript-test"
 			if tt.language == "JavaScript" {
 				comment = "// mn:osascript-test"
