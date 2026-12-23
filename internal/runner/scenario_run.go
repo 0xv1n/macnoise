@@ -54,12 +54,13 @@ type cleanupTask struct {
 }
 
 type scenarioExecution struct {
-	ctx       context.Context
-	registry  *module.Registry
-	emit      module.EventEmitter
-	opts      Options
-	workspace string
-	cleanups  []cleanupTask
+	ctx         context.Context
+	registry    *module.Registry
+	emit        module.EventEmitter
+	opts        Options
+	workspace   string
+	cleanups    []cleanupTask
+	interrupted bool
 }
 
 // RunScenario preflights and executes a scenario, then returns its report even
@@ -94,11 +95,12 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 		Inputs:        reportInputs(plan, values),
 		Steps:         []ScenarioStepReport{},
 	}
+	execution := scenarioExecution{ctx: ctx, registry: p.registry, emit: emit, opts: opts}
 	defer func() {
 		resultErr = values.Error(resultErr)
 		report.FinishedAt = time.Now().UTC()
 		switch {
-		case errors.Is(resultErr, context.Canceled), errors.Is(resultErr, context.DeadlineExceeded):
+		case execution.interrupted:
 			report.Status = "interrupted"
 		case resultErr != nil:
 			report.Status = "failed"
@@ -137,7 +139,7 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 		fmt.Fprintf(os.Stderr, "  %s\n", values.String(plan.scenario.Description))
 	}
 
-	execution := scenarioExecution{ctx: ctx, registry: p.registry, emit: emit, opts: opts, workspace: workspace}
+	execution.workspace = workspace
 	inputValues, err := resolvePlanInputs(plan.inputs, nil, nil, false)
 	if err == nil {
 		var outputs module.Params
@@ -146,13 +148,18 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 	}
 	resultErr = err
 
+	var cleanupFailures map[*ScenarioStepReport]error
 	for index := len(execution.cleanups) - 1; index >= 0; index-- {
 		task := execution.cleanups[index]
 		if cleanupErr := task.run(); cleanupErr != nil {
-			task.report.Status = "failed"
-			task.report.Error = joinMessage(task.report.Error, cleanupErr.Error())
-			resultErr = errors.Join(resultErr, cleanupErr)
+			if cleanupFailures == nil {
+				cleanupFailures = make(map[*ScenarioStepReport]error)
+			}
+			cleanupFailures[task.report] = cleanupErr
 		}
+	}
+	if len(cleanupFailures) > 0 {
+		resultErr = errors.Join(recordCleanupFailures(report.Steps, cleanupFailures, []error{resultErr})...)
 	}
 
 	if !opts.DryRun {
@@ -176,10 +183,31 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 		if resultErr != nil {
 			data.GenerateError = values.String(resultErr.Error())
 		}
-		resultErr = errors.Join(resultErr, opts.AuditLog.LogScenario(plan.scenario.Name, source, data))
+		_ = opts.AuditLog.LogScenario(plan.scenario.Name, source, data, audit.EventRedaction{Values: values})
 	}
 
 	return report, resultErr
+}
+
+// recordCleanupFailures walks reports in reverse execution order, so includes
+// and the scenario retain the order in which descendant cleanups failed.
+func recordCleanupFailures(reports []ScenarioStepReport, failures map[*ScenarioStepReport]error, errs []error) []error {
+	for index := len(reports) - 1; index >= 0; index-- {
+		report := &reports[index]
+		start := len(errs)
+		errs = recordCleanupFailures(report.Steps, failures, errs)
+		if err := failures[report]; err != nil {
+			errs = append(errs, err)
+		}
+		if len(errs) == start {
+			continue
+		}
+		if report.Status != "interrupted" {
+			report.Status = "failed"
+		}
+		report.Error = joinMessage(report.Error, errors.Join(errs[start:]...).Error())
+	}
+	return errs
 }
 
 func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Params) ([]ScenarioStepReport, module.Params, error) {
@@ -190,7 +218,7 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 	}
 	reports := make([]ScenarioStepReport, len(plan.steps))
 	stepValues := make(map[string]module.Params)
-	var runErr error
+	var runErrors []error
 	stopped := false
 
 	for index, step := range plan.steps {
@@ -206,7 +234,8 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 			continue
 		}
 		if err := e.ctx.Err(); err != nil {
-			runErr = errors.Join(runErr, fmt.Errorf("scenario %q interrupted before %s: %w", plan.scenario.Name, step.id, err))
+			e.interrupted = true
+			runErrors = append(runErrors, fmt.Errorf("scenario %q interrupted before %s: %w", plan.scenario.Name, step.id, err))
 			stopped = true
 			continue
 		}
@@ -224,7 +253,7 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 			report.CleanupStatus = "not_applicable"
 		} else {
 			gen, _ := e.registry.Get(step.module)
-			params, err := resolveBindings(step.params, inputValues, stepValues, e.opts.DryRun, gen.ParamSpecs())
+			params, err := resolveBindings(step.params, inputValues, stepValues, e.opts.DryRun)
 			if err != nil {
 				stepErr = err
 			} else {
@@ -246,9 +275,6 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 				if !registered {
 					report.CleanupStatus = "not_required"
 				}
-				if e.opts.DryRun && stepErr == nil {
-					outputs = previewOutputs(step.outputs)
-				}
 			}
 		}
 		report.FinishedAt = time.Now().UTC()
@@ -257,10 +283,11 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 		stepErr = e.opts.redactions.Error(stepErr)
 
 		if err := e.ctx.Err(); err != nil {
+			e.interrupted = true
 			report.Status = "interrupted"
 			interruptedErr := errors.Join(stepErr, err)
 			report.Error = interruptedErr.Error()
-			runErr = errors.Join(runErr, fmt.Errorf("scenario %q interrupted during %s: %w", plan.scenario.Name, step.id, interruptedErr))
+			runErrors = append(runErrors, fmt.Errorf("scenario %q interrupted during %s: %w", plan.scenario.Name, step.id, interruptedErr))
 			stopped = true
 			continue
 		}
@@ -268,7 +295,7 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 			report.Status = "failed"
 			report.Error = stepErr.Error()
 			fmt.Fprintf(os.Stderr, "%s error: %v\n", step.id, stepErr)
-			runErr = errors.Join(runErr, fmt.Errorf("%s: %w", step.id, stepErr))
+			runErrors = append(runErrors, fmt.Errorf("%s: %w", step.id, stepErr))
 			if step.policy == "stop" {
 				stopped = true
 			}
@@ -281,16 +308,19 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 		}
 	}
 
+	if e.opts.DryRun {
+		return reports, nil, errors.Join(runErrors...)
+	}
 	exported := make(module.Params, len(plan.outputs))
 	for name, binding := range plan.outputs {
-		value, err := resolveBinding(binding, inputValues, stepValues, e.opts.DryRun, module.ParamSpec{Name: name, Type: binding.typeName})
+		value, err := resolveBinding(binding, inputValues, stepValues, false)
 		if err != nil {
-			runErr = errors.Join(runErr, fmt.Errorf("scenario %q output %q: %w", plan.scenario.Name, name, err))
+			runErrors = append(runErrors, fmt.Errorf("scenario %q output %q: %w", plan.scenario.Name, name, err))
 			continue
 		}
 		exported[name] = value
 	}
-	return reports, exported, runErr
+	return reports, exported, errors.Join(runErrors...)
 }
 
 func sensitiveBindingNames(bindings map[string]valueBinding) []string {
@@ -324,7 +354,7 @@ func resolvePlanInputs(bindings map[string]valueBinding, parentInputs module.Par
 	values := make(module.Params, len(bindings))
 	for _, name := range sortedKeys(bindings) {
 		binding := bindings[name]
-		value, err := resolveBinding(binding, parentInputs, parentSteps, preview, module.ParamSpec{Name: name, Type: binding.typeName})
+		value, err := resolveBinding(binding, parentInputs, parentSteps, preview)
 		if err != nil {
 			return nil, fmt.Errorf("input %q: %w", name, err)
 		}
@@ -333,14 +363,10 @@ func resolvePlanInputs(bindings map[string]valueBinding, parentInputs module.Par
 	return values, nil
 }
 
-func resolveBindings(bindings map[string]valueBinding, inputs module.Params, steps map[string]module.Params, preview bool, specs []module.ParamSpec) (module.Params, error) {
-	byName := make(map[string]module.ParamSpec, len(specs))
-	for _, spec := range specs {
-		byName[spec.Name] = spec
-	}
+func resolveBindings(bindings map[string]valueBinding, inputs module.Params, steps map[string]module.Params, preview bool) (module.Params, error) {
 	params := make(module.Params, len(bindings))
 	for _, name := range sortedKeys(bindings) {
-		value, err := resolveBinding(bindings[name], inputs, steps, preview, byName[name])
+		value, err := resolveBinding(bindings[name], inputs, steps, preview)
 		if err != nil {
 			return nil, fmt.Errorf("parameter %q: %w", name, err)
 		}
@@ -349,7 +375,7 @@ func resolveBindings(bindings map[string]valueBinding, inputs module.Params, ste
 	return params, nil
 }
 
-func resolveBinding(binding valueBinding, inputs module.Params, steps map[string]module.Params, preview bool, spec module.ParamSpec) (any, error) {
+func resolveBinding(binding valueBinding, inputs module.Params, steps map[string]module.Params, preview bool) (any, error) {
 	switch {
 	case binding.input != "":
 		value, ok := inputs[binding.input]
@@ -358,26 +384,18 @@ func resolveBinding(binding valueBinding, inputs module.Params, steps map[string
 		}
 		return value, nil
 	case binding.ref != nil:
+		if preview {
+			return unresolvedBinding(binding.label), nil
+		}
 		if outputs, ok := steps[binding.ref.step]; ok {
 			if value, ok := outputs[binding.ref.name]; ok {
 				return value, nil
 			}
 		}
-		if preview {
-			return placeholderValue(spec, binding.label), nil
-		}
 		return nil, fmt.Errorf("output %s.%s has no runtime value", binding.ref.step, binding.ref.name)
 	default:
 		return binding.literal, nil
 	}
-}
-
-func previewOutputs(specs map[string]module.OutputSpec) module.Params {
-	outputs := make(module.Params, len(specs))
-	for name, spec := range specs {
-		outputs[name] = placeholderValue(module.ParamSpec{Name: name, Type: spec.Type}, "runtime:"+name)
-	}
-	return outputs
 }
 
 func redactOutputs(outputs module.Params, specs map[string]module.OutputSpec, values *redact.Values) module.Params {

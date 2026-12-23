@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/0xv1n/macnoise/internal/runner"
 	"github.com/0xv1n/macnoise/pkg/module"
 )
 
@@ -118,10 +119,10 @@ func TestQuarantineRemoveAbsentReportsNoChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	var events []module.TelemetryEvent
-	err := (&fileQuarantineRemove{}).Generate(context.Background(), module.Params{"target_path": path}, func(ev module.TelemetryEvent) error {
+	err := runner.RunSingle(context.Background(), &fileQuarantineRemove{}, module.Params{"target_path": path}, func(ev module.TelemetryEvent) error {
 		events = append(events, ev)
 		return nil
-	})
+	}, runner.Options{})
 	if err != nil || len(events) != 1 || events[0].EventType != "xattr_quarantine_check" || events[0].Outcome != module.OutcomeIndeterminate || len(events[0].MITRE) != 0 || events[0].Details["changed"] != false {
 		t.Fatalf("absent xattr was reported as a removal: err = %v, events = %+v", err, events)
 	}

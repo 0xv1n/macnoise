@@ -97,6 +97,22 @@ func PrepareScenario(path string, inputs module.Params, registry *module.Registr
 	return &PreparedScenario{plan: plan, registry: registry}, nil
 }
 
+// SourcePaths lists the root scenario and all nested inputs protected from output writes.
+func (p *PreparedScenario) SourcePaths() []string {
+	var paths []string
+	var collect func(*scenarioPlan)
+	collect = func(plan *scenarioPlan) {
+		paths = append(paths, plan.path)
+		for _, step := range plan.steps {
+			if step.include != nil {
+				collect(step.include)
+			}
+		}
+	}
+	collect(p.plan)
+	return paths
+}
+
 // AuditLog returns the audit log path declared by the root scenario.
 func (p *PreparedScenario) AuditLog() string {
 	return p.plan.scenario.AuditLog
@@ -281,14 +297,17 @@ func (s *preflightState) moduleStep(id, name, policy string, raw map[string]Scen
 	if err != nil {
 		return plannedStep{}, err
 	}
-	representative, err := module.NormalizeParams(specs, representativeParams(params, specs))
-	if err != nil {
-		return plannedStep{}, fmt.Errorf("module %q params: %w", name, err)
-	}
-	if validator, ok := gen.(module.ParamValidator); ok {
-		if err := validator.ValidateParams(representative); err != nil {
-			return plannedStep{}, fmt.Errorf("module %q params: %w", name, err)
+	knownParams := make(module.Params, len(params))
+	for name, binding := range params {
+		if binding.ref != nil || (binding.input != "" && binding.literal == nil) {
+			knownParams[name] = unresolvedBinding(binding.label)
+		} else {
+			knownParams[name] = binding.literal
 		}
+	}
+	if normalized, _, err := normalizeInvocationParams(gen, knownParams); err != nil {
+		rememberSensitiveParams(s.redactions, specs, sensitiveBindingNames(params), normalized)
+		return plannedStep{}, fmt.Errorf("module %q params: %w", name, err)
 	}
 	outputs := make(map[string]module.OutputSpec)
 	if provider, ok := gen.(module.OutputProvider); ok {
@@ -449,61 +468,6 @@ func parseOutputReference(raw string) (outputReference, error) {
 		return outputReference{}, fmt.Errorf("invalid output reference %q (want step.output)", raw)
 	}
 	return outputReference{step: parts[0], name: parts[1]}, nil
-}
-
-func representativeParams(bindings map[string]valueBinding, specs []module.ParamSpec) module.Params {
-	params := make(module.Params, len(bindings))
-	byName := make(map[string]module.ParamSpec, len(specs))
-	for _, spec := range specs {
-		byName[spec.Name] = spec
-	}
-	pathBase := ""
-	for _, name := range sortedKeys(bindings) {
-		binding := bindings[name]
-		if byName[name].Type != module.ParamPath || binding.ref != nil || (binding.input != "" && binding.literal == nil) {
-			continue
-		}
-		if value, ok := binding.literal.(string); ok && filepath.IsAbs(value) {
-			pathBase = filepath.Dir(value)
-			break
-		}
-	}
-	for _, name := range sortedKeys(bindings) {
-		binding := bindings[name]
-		if binding.ref == nil && (binding.input == "" || binding.literal != nil) {
-			params[name] = binding.literal
-			continue
-		}
-		if pathBase != "" && byName[name].Type == module.ParamPath {
-			params[name] = filepath.Join(pathBase, ".macnoise-"+name+"-placeholder")
-			continue
-		}
-		params[name] = placeholderValue(byName[name], binding.label)
-	}
-	return params
-}
-
-func placeholderValue(spec module.ParamSpec, label string) any {
-	placeholder := "<" + label + ">"
-	switch spec.Type {
-	case module.ParamInteger:
-		if spec.Default != nil {
-			return spec.Default
-		}
-		if spec.Range != nil {
-			return spec.Range.Min
-		}
-		return 0
-	case module.ParamBoolean:
-		return false
-	case module.ParamStringList, module.ParamPathList:
-		return []string{placeholder}
-	default:
-		if len(spec.Choices) > 0 {
-			return spec.Choices[0]
-		}
-		return placeholder
-	}
 }
 
 func sortedKeys[V any](values map[string]V) []string {

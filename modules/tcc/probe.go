@@ -1,6 +1,7 @@
 package tcc
 
 import (
+	"errors"
 	"os"
 
 	"github.com/0xv1n/macnoise/pkg/module"
@@ -15,6 +16,16 @@ const (
 	probeAbsent  probeOutcome = "absent"
 	probeError   probeOutcome = "error"
 )
+
+// A refusal or an inconclusive observation is valid telemetry. Local failures
+// must reach the runner even when the event was delivered successfully.
+func emitProbe(emit module.EventEmitter, ev module.TelemetryEvent, err error) error {
+	delivery := emit(ev)
+	if ev.Outcome == module.OutcomeError {
+		return errors.Join(err, delivery)
+	}
+	return delivery
+}
 
 // classifyProbe maps an access error to a TCC probe outcome.
 //

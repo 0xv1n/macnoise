@@ -66,14 +66,15 @@ The generated [module catalog](docs/module-catalog.md) lists every module, param
 | [evasion](modules/evasion/README.md) | Log clearing, timestomping, history removal, and masquerading |
 | [clipboard](modules/clipboard/README.md) | Pasteboard reads and synthetic text writes |
 
-Use `./macnoise list --category network` to filter the list. To execute a category or every registered module, use `./macnoise run --category network` or `./macnoise run --all`.
+Use `./macnoise list --category network` to filter the list. A category run validates the same parameters against every module before starting. If any module rejects them, nothing runs.
+
+`run --all` has been removed. Use a YAML scenario with named module steps when modules need different inputs or ordering. For example, preview the [file workflow](configs/scenarios/file_flow.yaml) with `./macnoise scenario configs/scenarios/file_flow.yaml --dry-run`.
 
 ## Commands
 
 ```
 macnoise run <module> [--param key=val ...]   Run a specific module
 macnoise run --category <cat>                 Run all modules in a category
-macnoise run --all                            Run all modules
 macnoise list [--category <cat>]              List modules
 macnoise info <module>                        Show module details, params, MITRE
 macnoise scenario <file.yaml> [--input key=val] [--report report.json]
@@ -136,6 +137,8 @@ Run identifiers, previews, and cleanup diagnostics go to stderr. Every telemetry
 A denied TCC probe records an action that the environment refused. An `error` means MacNoise failed to carry out the action. The audit log records the outcome at `unmapped.outcome`. Managed audit records, scenario reports, previews, and diagnostics replace known sensitive values with `[REDACTED]`. Audit command-line identity also redacts `--param` and `--input` values.
 
 Raw telemetry on stdout and in `--output` files can contain sensitive arguments, paths, and command output. Treat those streams and files as sensitive data.
+
+Use separate files for telemetry, audit records and the scenario report. None may point to the configuration, scenario or included YAML files.
 
 The audit log appends records across runs. Use `--run-id` to set a correlation identifier, or let MacNoise generate one. For event classification details, see [CONTRIBUTING.md](CONTRIBUTING.md#primitive-modules).
 

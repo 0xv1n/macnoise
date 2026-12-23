@@ -7,6 +7,6 @@ import (
 	"syscall"
 )
 
-func openReadOnlyFile(path string) (*os.File, error) {
-	return os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+func openNonblockingFile(path string, flags int) (*os.File, error) {
+	return os.OpenFile(path, flags|syscall.O_NONBLOCK, 0)
 }

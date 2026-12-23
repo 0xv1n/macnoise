@@ -230,6 +230,36 @@ func TestRunSingleRedactsSensitiveAuditParams(t *testing.T) {
 	}
 }
 
+type sensitiveListGen struct{ mockGen }
+
+func (g *sensitiveListGen) ValidateParams(params module.Params) error {
+	return fmt.Errorf("rejected item %q", params.Strings("items", nil)[0])
+}
+
+func TestValidationRedactsNormalizedListItems(t *testing.T) {
+	gen := &sensitiveListGen{mockGen{name: "list", paramSpecs: []module.ParamSpec{
+		{Name: "items", Type: module.ParamStringList, Sensitive: true},
+	}}}
+	const raw = "first-private-item,second-private-item"
+	params := module.Params{"items": raw}
+	_, categoryErr := runner.ValidateParams(gen, params)
+	runErr := runner.RunSingle(context.Background(), gen, params, discardEvent, runner.Options{})
+	var registry module.Registry
+	registry.Register(func() module.Generator { return gen })
+	path := writeScenarioFile(t, t.TempDir(), "list.yaml", `version: 1
+name: list
+steps:
+  - module: list
+    params:
+      items: `+raw+"\n")
+	scenarioErr := runner.ValidateScenario(path, nil, &registry)
+	for name, err := range map[string]error{"category": categoryErr, "run": runErr, "scenario": scenarioErr} {
+		if err == nil || !strings.Contains(err.Error(), `rejected item "[REDACTED]"`) || strings.Contains(err.Error(), "private-item") {
+			t.Errorf("%s validation error = %v, want masked list item", name, err)
+		}
+	}
+}
+
 func TestRunSingleShortValuePreservesAuditIdentifiers(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.jsonl")
 	logger, err := audit.NewLogger(path, "1.10.0", "run-a")

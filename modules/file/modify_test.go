@@ -3,7 +3,9 @@ package file
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -11,6 +13,87 @@ import (
 )
 
 func noopEmit(module.TelemetryEvent) error { return nil }
+
+func TestFileModify_PreservesInterveningSave(t *testing.T) {
+	const saved = "saved by editor"
+	if target := os.Getenv("MACNOISE_MODIFY_TEST_TARGET"); target != "" {
+		f := &fileModify{}
+		ctx, _ := outputContext()
+		err := f.Generate(ctx, module.Params{"target_path": target}, noopEmit)
+		if err != nil && !strings.Contains(err.Error(), "conflict") {
+			t.Fatalf("Generate: %v", err)
+		}
+		if err := f.Cleanup(context.Background()); err != nil {
+			t.Fatalf("Cleanup: %v", err)
+		}
+		if data, err := os.ReadFile(target); err != nil || string(data) != saved {
+			t.Fatalf("intervening save was not preserved: data=%q err=%v", data, err)
+		}
+		return
+	}
+
+	dir := t.TempDir()
+	target := filepath.Join(dir, "existing.txt")
+	if err := os.WriteFile(target, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A fresh process runs ps once, at the first telemetry event. Use that
+	// boundary to save a disposable file while Generate is preparing its write.
+	ps := "#!/bin/sh\nprintf '%s' '" + saved + "' > \"$MACNOISE_MODIFY_TEST_TARGET\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "ps"), []byte(ps), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("MACNOISE_MODIFY_TEST_TARGET", target)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(exe, "-test.run=^TestFileModify_PreservesInterveningSave$").CombinedOutput()
+	if err != nil {
+		t.Fatalf("subprocess: %v\n%s", err, out)
+	}
+}
+
+func TestFileModify_NoCleanupAfterTargetRejection(t *testing.T) {
+	f := &fileModify{}
+	ctx, _ := outputContext()
+	if err := f.Generate(ctx, module.Params{"target_path": t.TempDir()}, noopEmit); err == nil {
+		t.Fatal("Generate succeeded for a directory")
+	}
+	if err := f.Cleanup(context.Background()); err != nil {
+		t.Fatalf("Cleanup after rejected target: %v", err)
+	}
+}
+
+func TestFileModify_RejectsAppendOnlyFile(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("requires macOS file flags")
+	}
+	target := filepath.Join(t.TempDir(), "append-only.txt")
+	if err := os.WriteFile(target, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("chflags", "uappnd", target).CombinedOutput(); err != nil {
+		t.Fatalf("enable append-only flag: %v\n%s", err, out)
+	}
+	t.Cleanup(func() {
+		if out, err := exec.Command("chflags", "nouappnd", target).CombinedOutput(); err != nil {
+			t.Errorf("clear append-only flag: %v\n%s", err, out)
+		}
+	})
+	f := &fileModify{}
+	ctx, _ := outputContext()
+	if err := f.Generate(ctx, module.Params{"target_path": target}, noopEmit); err == nil {
+		t.Error("Generate succeeded for an append-only file")
+	}
+	if err := f.Cleanup(context.Background()); err != nil {
+		t.Errorf("Cleanup after rejected target: %v", err)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != "original" {
+		t.Fatalf("append-only file changed: data=%q err=%v", data, err)
+	}
+}
 
 // Cleanup must delete a file that fileModify itself created, not leave an
 // empty file behind. The bug: origContent was set to a non-nil empty slice
@@ -49,14 +132,49 @@ func TestFileModify_CleanupRefusesLaterChanges(t *testing.T) {
 	if err := f.Generate(ctx, module.Params{"target_path": target, "content": "macnoise"}, noopEmit); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(target, []byte("later writer"), 0o600); err != nil {
+	info, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := strings.Repeat("x", int(info.Size()))
+	if err := os.WriteFile(target, []byte(saved), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Cleanup(context.Background()); err == nil || !strings.Contains(err.Error(), "cleanup conflict") {
 		t.Fatalf("Cleanup = %v, want conflict", err)
 	}
-	if data, err := os.ReadFile(target); err != nil || string(data) != "later writer" {
+	if data, err := os.ReadFile(target); err != nil || string(data) != saved {
 		t.Fatalf("later change was not preserved: data=%q err=%v", data, err)
+	}
+}
+
+func TestFileModify_CleanupRefusesLaterReplacement(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "existing.txt")
+	if err := os.WriteFile(target, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := &fileModify{}
+	ctx, _ := outputContext()
+	if err := f.Generate(ctx, module.Params{"target_path": target}, noopEmit); err != nil {
+		t.Fatal(err)
+	}
+	modified, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacement := filepath.Join(dir, "replacement.txt")
+	if err := os.WriteFile(replacement, modified, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Cleanup(context.Background()); err == nil || !strings.Contains(err.Error(), "cleanup conflict") {
+		t.Fatalf("Cleanup = %v, want conflict", err)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != string(modified) {
+		t.Fatalf("replacement was not preserved: data=%q err=%v", data, err)
 	}
 }
 
@@ -80,8 +198,8 @@ func TestFileModify_CleanupRestoresPriorContent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read after Generate: %v", err)
 	}
-	if string(modified) == string(original) {
-		t.Fatal("Generate did not modify the file, test setup is invalid")
+	if !strings.HasPrefix(string(modified), string(original)+"\nmacnoise modification [") {
+		t.Fatalf("Generate did not append the expected content: %q", modified)
 	}
 
 	if err := f.Cleanup(context.Background()); err != nil {

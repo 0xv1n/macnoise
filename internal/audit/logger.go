@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/0xv1n/macnoise/internal/redact"
 	"github.com/0xv1n/macnoise/pkg/module"
 )
 
@@ -41,6 +40,7 @@ type LifecycleData struct {
 type Logger struct {
 	mu      sync.Mutex
 	f       *os.File
+	err     error
 	runID   string
 	version string
 	actor   *OCSFActor
@@ -86,23 +86,46 @@ func (l *Logger) Close() error {
 	return nil
 }
 
+// Err returns the first record error, if any. Record failures do not affect execution.
+func (l *Logger) Err() error {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.err
+}
+
+func (l *Logger) rememberError(err error) error {
+	if err != nil {
+		l.mu.Lock()
+		if l.err == nil {
+			l.err = err
+		}
+		l.mu.Unlock()
+	}
+	return err
+}
+
 // WrapEmitter returns an EventEmitter that forwards events to emit and also logs each one via LogEvent.
 func (l *Logger) WrapEmitter(emit module.EventEmitter, info module.ModuleInfo, params module.Params, count *int, redactions ...EventRedaction) module.EventEmitter {
 	return func(ev module.TelemetryEvent) error {
 		emitErr := emit(ev)
+		l.mu.Lock()
 		*count++
-		auditErr := l.LogEvent(ev, info, params, redactions...)
-		return errors.Join(emitErr, auditErr)
+		l.mu.Unlock()
+		_ = l.LogEvent(ev, info, params, redactions...) // Err reports audit failures after cleanup.
+		return emitErr
 	}
 }
 
 // LogEvent writes an OCSF audit record for a single telemetry event emitted by a module.
 func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, params module.Params, redactions ...EventRedaction) error {
 	if !ev.Outcome.Valid() {
-		return fmt.Errorf("audit: event %q has invalid outcome %q", ev.EventType, ev.Outcome)
+		return l.rememberError(fmt.Errorf("audit: event %q has invalid outcome %q", ev.EventType, ev.Outcome))
 	}
 	if err := ev.Subject.Validate(); err != nil {
-		return fmt.Errorf("audit: event %q subject: %w", ev.EventType, err)
+		return l.rememberError(fmt.Errorf("audit: event %q subject: %w", ev.EventType, err))
 	}
 	cl := Classify(ev.Category, ev.EventType)
 	// OCSF process describes a running instance and requires a real PID, UID,
@@ -180,7 +203,7 @@ func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, para
 		rec.Job = extractJob(ev)
 	case 1012:
 		if ev.Subject.Resource == nil || ev.Subject.Resource.Kind != "clipboard" {
-			return fmt.Errorf("audit: clipboard event %q has no clipboard resource", ev.EventType)
+			return l.rememberError(fmt.Errorf("audit: clipboard event %q has no clipboard resource", ev.EventType))
 		}
 		rec.Actor = l.actor
 		rec.Device = l.device
@@ -242,15 +265,11 @@ func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, para
 		rec.SrcEndpoint = localEndpoint(l.device)
 	}
 
-	for _, redaction := range redactions {
-		unknown := redaction.HasUnpublishedSensitiveOutput != nil && redaction.HasUnpublishedSensitiveOutput()
-		rec.redact(redaction.Values, unknown)
-	}
-	return l.write(rec)
+	return l.write(rec, redactions...)
 }
 
 // LogLifecycle writes an OCSF audit record for a module lifecycle event (prereq, run, dry-run, cleanup).
-func (l *Logger) LogLifecycle(recordType string, info module.ModuleInfo, params module.Params, data LifecycleData, redactions ...*redact.Values) error {
+func (l *Logger) LogLifecycle(recordType string, info module.ModuleInfo, params module.Params, data LifecycleData, redactions ...EventRedaction) error {
 	now := epochMS(time.Now())
 
 	severityID, severity := lifecycleSeverity(data)
@@ -308,14 +327,11 @@ func (l *Logger) LogLifecycle(recordType string, info module.ModuleInfo, params 
 		Unmapped:     unmapped,
 	}
 
-	for _, values := range redactions {
-		rec.redact(values, false)
-	}
-	return l.write(rec)
+	return l.write(rec, redactions...)
 }
 
 // LogScenario writes an OCSF audit record summarising the outcome of a full scenario run.
-func (l *Logger) LogScenario(name, path string, data LifecycleData) error {
+func (l *Logger) LogScenario(name, path string, data LifecycleData, redactions ...EventRedaction) error {
 	now := epochMS(time.Now())
 
 	severityID := 1
@@ -382,10 +398,22 @@ func (l *Logger) LogScenario(name, path string, data LifecycleData) error {
 		},
 	}
 
-	return l.write(rec)
+	return l.write(rec, redactions...)
 }
 
-func (l *Logger) write(rec Record) error {
+func (l *Logger) write(rec Record, redactions ...EventRedaction) (err error) {
+	for _, redaction := range redactions {
+		unknown := redaction.HasUnpublishedSensitiveOutput != nil && redaction.HasUnpublishedSensitiveOutput()
+		rec.redact(redaction.Values, unknown)
+	}
+	defer func() {
+		if err != nil {
+			for _, redaction := range redactions {
+				err = redaction.Values.Error(err)
+			}
+			_ = l.rememberError(err)
+		}
+	}()
 	b, err := json.Marshal(rec)
 	if err != nil {
 		return fmt.Errorf("audit: marshal record: %w", err)

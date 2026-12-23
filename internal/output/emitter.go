@@ -48,12 +48,27 @@ func (e *Emitter) Emit(ev module.TelemetryEvent) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
+	var line []byte
+	if e.format == FormatJSONL && len(e.writers) != 0 {
+		line, err = json.Marshal(ev)
+		if err != nil {
+			return fmt.Errorf("marshal event: %w", err)
+		}
+		line = append(line, '\n')
+	}
+
 	var errs []error
 	for i, w := range e.writers {
 		var writeErr error
 		switch e.format {
 		case FormatJSONL:
-			writeErr = e.writeJSONL(w, ev)
+			n, err := w.Write(line)
+			if err == nil && n != len(line) {
+				err = io.ErrShortWrite
+			}
+			if err != nil {
+				writeErr = fmt.Errorf("write JSONL event: %w", err)
+			}
 		default:
 			writeErr = e.writeHuman(w, ev)
 		}
@@ -62,17 +77,6 @@ func (e *Emitter) Emit(ev module.TelemetryEvent) error {
 		}
 	}
 	return errors.Join(errs...)
-}
-
-func (e *Emitter) writeJSONL(w io.Writer, ev module.TelemetryEvent) error {
-	b, err := json.Marshal(ev)
-	if err != nil {
-		return fmt.Errorf("marshal event: %w", err)
-	}
-	if _, err := fmt.Fprintln(w, string(b)); err != nil {
-		return fmt.Errorf("write JSONL event: %w", err)
-	}
-	return nil
 }
 
 // humanMarker distinguishes the four outcomes at a glance. A denial and an

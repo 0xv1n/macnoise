@@ -30,7 +30,8 @@ type Options struct {
 	NoCleanup bool
 	Timeout   time.Duration
 	Verbose   bool
-	AuditLog  *audit.Logger
+	// AuditLog records activity. Check its Err method after the run for delivery failures.
+	AuditLog *audit.Logger
 	// RunID is the correlation identifier for this invocation. Modules
 	// retrieve it via module.RunIDFromContext so they can fold it into
 	// artifact names, DNS labels, and command arguments.
@@ -47,6 +48,18 @@ type Options struct {
 	redactions           *redact.Values
 }
 
+// ValidateParams applies the same input checks during category preflight and execution.
+func ValidateParams(gen module.Generator, params module.Params) (module.Params, error) {
+	normalized, _, err := normalizeInvocationParams(gen, params)
+	if err != nil {
+		values := redact.New("")
+		rememberSensitiveParams(values, gen.ParamSpecs(), nil, params)
+		rememberSensitiveParams(values, gen.ParamSpecs(), nil, normalized)
+		return nil, fmt.Errorf("[%s] params: %w", gen.Info().Name, values.Error(err))
+	}
+	return normalized, nil
+}
+
 // RunSingle executes one module through its full lifecycle (prereqs → generate → cleanup).
 func RunSingle(ctx context.Context, gen module.Generator, params module.Params, emit module.EventEmitter, opts Options) (resultErr error) {
 	if err := audit.ValidateRunID(opts.RunID); err != nil {
@@ -60,17 +73,13 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 	}
 	defer func() { resultErr = values.Error(resultErr) }()
 	rememberSensitiveParams(values, specs, opts.auditSensitiveParams, params)
-	normalized, err := module.NormalizeParams(specs, params)
+	normalized, unresolved, err := normalizeInvocationParams(gen, params)
+	rememberSensitiveParams(values, specs, opts.auditSensitiveParams, normalized)
 	if err != nil {
 		return fmt.Errorf("[%s] params: %w", info.Name, err)
 	}
 	params = normalized
-	rememberSensitiveParams(values, specs, opts.auditSensitiveParams, params)
-	if validator, ok := gen.(module.ParamValidator); ok {
-		if err := validator.ValidateParams(params); err != nil {
-			return fmt.Errorf("[%s] params: %w", info.Name, err)
-		}
-	}
+	redaction := audit.EventRedaction{Values: values}
 	auditParams := module.RedactParams(specs, params)
 	for name, value := range auditParams {
 		if slices.Contains(opts.auditSensitiveParams, name) {
@@ -104,26 +113,22 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 			lifecycle.PrereqError = values.String(err.Error())
 			if opts.AuditLog != nil {
 				lifecycle.EndTime = time.Now()
-				auditErr := opts.AuditLog.LogLifecycle("module_prereq_fail", info, auditParams, lifecycle, values)
-				return errors.Join(fmt.Errorf("[%s] prereqs: %w", info.Name, err), auditErr)
+				_ = opts.AuditLog.LogLifecycle("module_prereq_fail", info, auditParams, lifecycle, redaction)
 			}
 			return fmt.Errorf("[%s] prereqs: %w", info.Name, err)
 		}
 	}
-	lifecycle.PrereqResult = "pass"
-
 	if opts.DryRun {
-		for _, action := range gen.DryRun(params) {
+		for _, action := range previewActions(gen, params, unresolved) {
 			fmt.Fprintf(os.Stderr, "[dry-run] [%s] %s\n", info.Name, values.String(action))
 		}
 		if opts.AuditLog != nil {
 			lifecycle.EndTime = time.Now()
-			if err := opts.AuditLog.LogLifecycle("module_dry_run", info, auditParams, lifecycle, values); err != nil {
-				return err
-			}
+			_ = opts.AuditLog.LogLifecycle("module_dry_run", info, auditParams, lifecycle, redaction)
 		}
 		return nil
 	}
+	lifecycle.PrereqResult = "pass"
 
 	collector := newOutputCollector(gen, values)
 	var eventsEmitted int
@@ -134,7 +139,7 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 		})
 	}
 	var emitMu sync.Mutex
-	var emitErr error
+	var emitErrs []error
 	normalizedEmit := func(ev module.TelemetryEvent) error {
 		ev, err := output.NormalizeEvent(info, ev)
 		if err == nil {
@@ -142,7 +147,7 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 		}
 		if err != nil {
 			emitMu.Lock()
-			emitErr = errors.Join(emitErr, err)
+			emitErrs = append(emitErrs, err)
 			emitMu.Unlock()
 		}
 		return err
@@ -184,7 +189,7 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 				if generateErr != nil {
 					lifecycle.GenerateError = values.String(generateErr.Error())
 				}
-				finishErr = errors.Join(finishErr, opts.AuditLog.LogLifecycle("module_run", info, auditParams, lifecycle, values))
+				_ = opts.AuditLog.LogLifecycle("module_run", info, auditParams, lifecycle, redaction)
 			}
 			return finishErr
 		}
@@ -206,8 +211,10 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 		*opts.invocationOutput = collector.values()
 	}
 	emitMu.Lock()
-	if emitErr != nil && !errors.Is(generateErr, emitErr) {
-		generateErr = errors.Join(generateErr, emitErr)
+	for _, emitErr := range emitErrs {
+		if !errors.Is(generateErr, emitErr) {
+			generateErr = errors.Join(generateErr, emitErr)
+		}
 	}
 	emitMu.Unlock()
 	if runCtx.Err() != nil {

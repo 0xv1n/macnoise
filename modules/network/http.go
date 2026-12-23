@@ -61,6 +61,12 @@ func (n *netHTTP) ValidateParams(params module.Params) error {
 	if method != http.MethodGet && method != http.MethodPost {
 		return fmt.Errorf("method must be GET or POST")
 	}
+	// Match net/http's header byte checks before any attempt is reported.
+	for _, b := range params.String("content_type", "") {
+		if (b < 0x20 && b != '\t') || b == 0x7f {
+			return fmt.Errorf("content_type contains an invalid HTTP header character")
+		}
+	}
 	if params.String("body", "") != "" && params.String("body_file", "") != "" {
 		return fmt.Errorf("body and body_file cannot both be set")
 	}

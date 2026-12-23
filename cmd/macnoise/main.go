@@ -220,7 +220,6 @@ func buildRun(resources commandResources) *cobra.Command {
 	var (
 		paramFlags []string
 		category   string
-		runAll     bool
 	)
 
 	cmd := &cobra.Command{
@@ -232,10 +231,21 @@ func buildRun(resources commandResources) *cobra.Command {
 		Args: cobra.MaximumNArgs(1),
 		Example: `  macnoise run net_connect --param target=127.0.0.1 --param port=8080
   macnoise run --category network
-  macnoise run --all --format jsonl`,
+  macnoise scenario configs/scenarios/file_flow.yaml --dry-run`,
 		RunE: func(cmd *cobra.Command, args []string) (resultErr error) {
 			params, err := parseParams(paramFlags)
 			if err != nil {
+				return err
+			}
+			if cmd.Flags().Changed("category") && category == "" {
+				return errors.New("--category requires a nonempty name")
+			}
+			gens, err := selectModules(args, category, params)
+			if err != nil {
+				return err
+			}
+			auditPath := resolveAuditLogPath("")
+			if err := checkDestinations(globalOutput, auditPath, "", globalConfig); err != nil {
 				return err
 			}
 			em, closeEM, err := resources.emitter(cmd.OutOrStdout())
@@ -245,11 +255,14 @@ func buildRun(resources commandResources) *cobra.Command {
 			defer func() { resultErr = errors.Join(resultErr, closeEM()) }()
 
 			runID := resolveRunID()
-			auditLogger, closeAL, err := resources.auditLogger(resolveAuditLogPath(""), runID)
+			auditLogger, closeAL, err := resources.auditLogger(auditPath, runID)
 			if err != nil {
 				return err
 			}
-			defer func() { resultErr = errors.Join(resultErr, closeAL()) }()
+			defer func() { resultErr = errors.Join(resultErr, auditLogger.Err(), closeAL()) }()
+			if globalFormat == string(output.FormatJSONL) {
+				cmd.SilenceUsage = true
+			}
 
 			fmt.Fprintf(os.Stderr, "run_id=%s\n", runID)
 
@@ -257,33 +270,15 @@ func buildRun(resources commandResources) *cobra.Command {
 			ctx, stop := signalContext()
 			defer stop()
 
-			switch {
-			case runAll:
-				return runner.RunMany(ctx, module.All(), params, em.EmitFunc(), opts)
-
-			case category != "":
-				gens := module.ByCategory(module.Category(category))
-				if len(gens) == 0 {
-					return fmt.Errorf("no modules found for category %q", category)
-				}
+			if category != "" {
 				return runner.RunMany(ctx, gens, params, em.EmitFunc(), opts)
-
-			case len(args) == 1:
-				gen, ok := module.Get(args[0])
-				if !ok {
-					return fmt.Errorf("module %q not found — run 'macnoise list' to see available modules", args[0])
-				}
-				return runner.RunSingle(ctx, gen, params, em.EmitFunc(), opts)
-
-			default:
-				return fmt.Errorf("specify a module name, --category <cat>, or --all")
 			}
+			return runner.RunSingle(ctx, gens[0], params, em.EmitFunc(), opts)
 		},
 	}
 
 	cmd.Flags().StringArrayVar(&paramFlags, "param", nil, "Module parameter as key=value (repeatable)")
-	cmd.Flags().StringVar(&category, "category", "", "Run all modules in this category")
-	cmd.Flags().BoolVar(&runAll, "all", false, "Run all registered modules")
+	cmd.Flags().StringVar(&category, "category", "", "Run a category when every module accepts the same parameters")
 	return cmd
 }
 
@@ -413,6 +408,11 @@ func buildScenario(resources commandResources) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			auditPath := resolveAuditLogPath(prepared.AuditLog())
+			inputsUsed := append(prepared.SourcePaths(), globalConfig)
+			if err := checkDestinations(globalOutput, auditPath, reportPath, inputsUsed...); err != nil {
+				return err
+			}
 			em, closeEM, err := resources.emitter(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -420,11 +420,14 @@ func buildScenario(resources commandResources) *cobra.Command {
 			defer func() { resultErr = errors.Join(resultErr, closeEM()) }()
 
 			runID := resolveRunID()
-			auditLogger, closeAL, err := resources.auditLogger(resolveAuditLogPath(prepared.AuditLog()), runID)
+			auditLogger, closeAL, err := resources.auditLogger(auditPath, runID)
 			if err != nil {
 				return err
 			}
-			defer func() { resultErr = errors.Join(resultErr, closeAL()) }()
+			defer func() { resultErr = errors.Join(resultErr, auditLogger.Err(), closeAL()) }()
+			if globalFormat == string(output.FormatJSONL) {
+				cmd.SilenceUsage = true
+			}
 
 			fmt.Fprintf(os.Stderr, "run_id=%s\n", runID)
 
@@ -434,6 +437,10 @@ func buildScenario(resources commandResources) *cobra.Command {
 
 			report, runErr := prepared.Run(ctx, em.EmitFunc(), opts)
 			if reportPath != "" {
+				// A step may have created a link at a previously unused report path.
+				if err := checkDestinations(reportPath, "", "", append(inputsUsed, globalOutput, auditPath)...); err != nil {
+					return errors.Join(runErr, err)
+				}
 				data, err := json.MarshalIndent(report, "", "  ")
 				if err == nil {
 					data = append(data, '\n')
