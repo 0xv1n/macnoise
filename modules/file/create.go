@@ -135,6 +135,9 @@ func (f *fileCreate) Generate(ctx context.Context, params module.Params, emit mo
 		}
 		f.files = append(f.files, owned)
 		ev.Outcome = module.OutcomeExecuted
+		if len(fname) > 1 && fname[0] == '.' {
+			ev.MITRE = []module.MITRE{{Technique: "T1564", SubTech: ".001", Name: "Hide Artifacts: Hidden Files and Directories"}}
+		}
 		ev.Message = fmt.Sprintf("created %s (%d bytes)", fpath, len(fileContent))
 		ev = output.WithDetails(ev, map[string]any{"path": fpath, "size": len(fileContent), "mode": fmt.Sprintf("%#o", mode)})
 		if err := emit(ev); err != nil {

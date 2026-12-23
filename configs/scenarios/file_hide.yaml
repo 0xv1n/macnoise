@@ -1,0 +1,22 @@
+version: 1
+name: Hidden Files
+description: Hides an owned decoy with chflags and creates a dotfile
+on_error: stop
+
+inputs:
+  work_dir:
+    type: path
+    default: /tmp/macnoise_hide
+
+steps:
+  - module: file_chflags
+    params:
+      work_dir:
+        input: work_dir
+
+  - module: file_create
+    params:
+      base_dir:
+        input: work_dir
+      filename: .macnoise_hidden
+      content: macnoise dotfile hidden test

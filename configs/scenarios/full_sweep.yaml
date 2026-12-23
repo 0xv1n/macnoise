@@ -109,7 +109,8 @@ steps:
 
   - module: file_encrypt
 
-  - module: file_hide
+  - id: hidden_files
+    include: file_hide.yaml
 
   # service category is not run wholesale: svc_launch_daemon requires root
   # and this scenario is scoped to run without elevated privileges.

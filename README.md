@@ -161,6 +161,7 @@ Choose a stock scenario from `configs/scenarios/`:
 | `discovery.yaml` | Composed argv-based system, account, network, and security software discovery recipes |
 | `process_chain.yaml` | Three-process shell chain built from an explicit argument vector |
 | `file_flow.yaml` | Connected create, modify, bounded discovery, read, copy, and archive flow |
+| `file_hide.yaml` | Chflags hidden file and dotfile creation |
 | `file_operations.yaml` | Rename an owned decoy, read its new path, and delete a separate owned decoy |
 | `mounted_execution.yaml` | Create and execute a payload from an observed disk-image mount point |
 
