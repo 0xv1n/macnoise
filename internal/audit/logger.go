@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/0xv1n/macnoise/internal/redact"
 	"github.com/0xv1n/macnoise/pkg/module"
 )
 
@@ -86,17 +87,17 @@ func (l *Logger) Close() error {
 }
 
 // WrapEmitter returns an EventEmitter that forwards events to emit and also logs each one via LogEvent.
-func (l *Logger) WrapEmitter(emit module.EventEmitter, info module.ModuleInfo, params module.Params, count *int) module.EventEmitter {
+func (l *Logger) WrapEmitter(emit module.EventEmitter, info module.ModuleInfo, params module.Params, count *int, redactions ...EventRedaction) module.EventEmitter {
 	return func(ev module.TelemetryEvent) error {
 		emitErr := emit(ev)
 		*count++
-		auditErr := l.LogEvent(ev, info, params)
+		auditErr := l.LogEvent(ev, info, params, redactions...)
 		return errors.Join(emitErr, auditErr)
 	}
 }
 
 // LogEvent writes an OCSF audit record for a single telemetry event emitted by a module.
-func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, params module.Params) error {
+func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, params module.Params, redactions ...EventRedaction) error {
 	if !ev.Outcome.Valid() {
 		return fmt.Errorf("audit: event %q has invalid outcome %q", ev.EventType, ev.Outcome)
 	}
@@ -241,11 +242,15 @@ func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, para
 		rec.SrcEndpoint = localEndpoint(l.device)
 	}
 
+	for _, redaction := range redactions {
+		unknown := redaction.HasUnpublishedSensitiveOutput != nil && redaction.HasUnpublishedSensitiveOutput()
+		rec.redact(redaction.Values, unknown)
+	}
 	return l.write(rec)
 }
 
 // LogLifecycle writes an OCSF audit record for a module lifecycle event (prereq, run, dry-run, cleanup).
-func (l *Logger) LogLifecycle(recordType string, info module.ModuleInfo, params module.Params, data LifecycleData) error {
+func (l *Logger) LogLifecycle(recordType string, info module.ModuleInfo, params module.Params, data LifecycleData, redactions ...*redact.Values) error {
 	now := epochMS(time.Now())
 
 	severityID, severity := lifecycleSeverity(data)
@@ -303,6 +308,9 @@ func (l *Logger) LogLifecycle(recordType string, info module.ModuleInfo, params 
 		Unmapped:     unmapped,
 	}
 
+	for _, values := range redactions {
+		rec.redact(values, false)
+	}
 	return l.write(rec)
 }
 

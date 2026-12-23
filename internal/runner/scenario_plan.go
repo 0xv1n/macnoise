@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/0xv1n/macnoise/internal/redact"
 	"github.com/0xv1n/macnoise/pkg/module"
 )
 
@@ -54,10 +55,11 @@ type plannedStep struct {
 }
 
 type preflightState struct {
-	registry *module.Registry
-	rootDir  string
-	stack    map[string]bool
-	count    int
+	registry   *module.Registry
+	rootDir    string
+	stack      map[string]bool
+	count      int
+	redactions *redact.Values
 }
 
 func preflightScenario(path string, rawInputs module.Params, registry *module.Registry) (*scenarioPlan, error) {
@@ -74,11 +76,13 @@ func preflightScenario(path string, rawInputs module.Params, registry *module.Re
 		rootInputs[name] = valueBinding{literal: value}
 	}
 	state := &preflightState{
-		registry: registry,
-		rootDir:  filepath.Dir(resolvedPath),
-		stack:    make(map[string]bool),
+		registry:   registry,
+		rootDir:    filepath.Dir(resolvedPath),
+		stack:      make(map[string]bool),
+		redactions: &redact.Values{},
 	}
-	return state.load(resolvedPath, rootInputs, 0)
+	plan, err := state.load(resolvedPath, rootInputs, 0)
+	return plan, state.redactions.Error(err)
 }
 
 // PrepareScenario parses and validates a scenario and all local includes.
@@ -119,6 +123,15 @@ func (s *preflightState) load(path string, supplied map[string]valueBinding, dep
 	sc, err := LoadScenario(path)
 	if err != nil {
 		return nil, err
+	}
+	for name, decl := range sc.Inputs {
+		if decl.Sensitive {
+			value := decl.Default
+			if known, ok := supplied[name]; ok {
+				value = known.literal
+			}
+			s.redactions.Add(value, decl.Type)
+		}
 	}
 	inputs, err := bindScenarioInputs(sc.Inputs, supplied)
 	if err != nil {
@@ -251,11 +264,24 @@ func (s *preflightState) moduleStep(id, name, policy string, raw map[string]Scen
 	if s.count > maxScenarioInvocations {
 		return plannedStep{}, fmt.Errorf("expanded scenario exceeds %d module invocations", maxScenarioInvocations)
 	}
-	params, err := compileBindings(raw, inputs, prior, gen.ParamSpecs())
+	specs := gen.ParamSpecs()
+	for _, spec := range specs {
+		if spec.Sensitive {
+			value := spec.Default
+			if supplied, ok := raw[spec.Name]; ok {
+				value = supplied.Literal
+				if supplied.Input != "" {
+					value = inputs[supplied.Input].literal
+				}
+			}
+			s.redactions.Add(value, spec.Type)
+		}
+	}
+	params, err := compileBindings(raw, inputs, prior, specs)
 	if err != nil {
 		return plannedStep{}, err
 	}
-	representative, err := module.NormalizeParams(gen.ParamSpecs(), representativeParams(params, gen.ParamSpecs()))
+	representative, err := module.NormalizeParams(specs, representativeParams(params, specs))
 	if err != nil {
 		return plannedStep{}, fmt.Errorf("module %q params: %w", name, err)
 	}

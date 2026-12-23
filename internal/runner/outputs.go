@@ -6,24 +6,37 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/0xv1n/macnoise/internal/redact"
 	"github.com/0xv1n/macnoise/pkg/module"
 )
 
 type outputCollector struct {
-	mu     sync.Mutex
-	specs  map[string]module.OutputSpec
-	items  module.Params
-	errors []error
+	mu         sync.Mutex
+	specs      map[string]module.OutputSpec
+	items      module.Params
+	errors     []error
+	redactions *redact.Values
 }
 
-func newOutputCollector(gen module.Generator) *outputCollector {
+func newOutputCollector(gen module.Generator, redactions *redact.Values) *outputCollector {
 	specs := make(map[string]module.OutputSpec)
 	if provider, ok := gen.(module.OutputProvider); ok {
 		for _, spec := range provider.OutputSpecs() {
 			specs[spec.Name] = spec
 		}
 	}
-	return &outputCollector{specs: specs, items: make(module.Params)}
+	return &outputCollector{specs: specs, items: make(module.Params), redactions: redactions}
+}
+
+func (c *outputCollector) hasUnpublishedSensitiveOutput() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for name, spec := range c.specs {
+		if _, published := c.items[name]; spec.Sensitive && !published {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *outputCollector) publish(name string, value any) error {
@@ -46,6 +59,9 @@ func (c *outputCollector) publish(name string, value any) error {
 		return err
 	}
 	c.items[name] = normalized
+	if spec.Sensitive {
+		c.redactions.AddOutput(normalized, spec.Type)
+	}
 	return nil
 }
 

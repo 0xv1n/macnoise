@@ -230,6 +230,100 @@ func TestRunSingleRedactsSensitiveAuditParams(t *testing.T) {
 	}
 }
 
+func TestRunSingleShortValuePreservesAuditIdentifiers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	logger, err := audit.NewLogger(path, "1.10.0", "run-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = logger.Close() })
+	gen := &mockGen{
+		name:       "sample_a",
+		category:   module.CategoryFile,
+		paramSpecs: []module.ParamSpec{{Name: "short", Type: module.ParamString, Sensitive: true}},
+		events: []module.TelemetryEvent{{
+			EventType: "file_read", Outcome: module.OutcomeExecuted, Subject: module.File("a"), Message: "a",
+		}},
+	}
+	if err := runner.RunSingle(context.Background(), gen, module.Params{"short": "a"}, discardEvent, runner.Options{AuditLog: logger}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first struct {
+		Metadata audit.OCSFMetadata
+		File     audit.OCSFFile
+		Message  string
+		Unmapped struct{ Module, Outcome string }
+	}
+	if err := json.Unmarshal([]byte(strings.SplitN(string(data), "\n", 2)[0]), &first); err != nil {
+		t.Fatal(err)
+	}
+	if first.Metadata.CorrelationUID != "run-a" || first.Metadata.Version != "1.10.0" || first.Unmapped.Module != "sample_a" || first.Unmapped.Outcome != "executed" {
+		t.Errorf("managed identity or classification changed: %+v", first)
+	}
+	if first.File.Name != module.RedactedValue || first.File.Path != module.RedactedValue || first.Message != module.RedactedValue {
+		t.Errorf("sensitive data fields remain: %+v", first)
+	}
+}
+
+func TestRunSingleRedactedDiagnosticPreservesCause(t *testing.T) {
+	const secret = "synthetic-diagnostic-1845"
+	gen := &mockGen{
+		name:        "sensitive_diagnostic",
+		paramSpecs:  []module.ParamSpec{{Name: "secret", Type: module.ParamString, Sensitive: true}},
+		generateErr: fmt.Errorf("operation on %s: %w", secret, context.Canceled),
+	}
+	err := runner.RunSingle(context.Background(), gen, module.Params{"secret": secret}, discardEvent, runner.Options{})
+	if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), secret) || !strings.Contains(err.Error(), module.RedactedValue) {
+		t.Fatal("redacted diagnostic should retain its cancellation cause")
+	}
+}
+
+type sensitiveOutputGen struct{ mockGen }
+
+func (g *sensitiveOutputGen) OutputSpecs() []module.OutputSpec {
+	return []module.OutputSpec{{Name: "value", Type: module.ParamString, Sensitive: true}}
+}
+
+func (g *sensitiveOutputGen) Generate(ctx context.Context, _ module.Params, emit module.EventEmitter) error {
+	const secret = "synthetic-late-output-4538"
+	if err := emit(module.TelemetryEvent{
+		Outcome: module.OutcomeExecuted,
+		Subject: module.File(secret),
+		Message: secret,
+	}); err != nil {
+		return err
+	}
+	return module.PublishOutput(ctx, "value", secret)
+}
+
+func TestRunSingleRedactsOutputPublishedAfterEvent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	logger, err := audit.NewLogger(path, "test", "run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = logger.Close() })
+	gen := &sensitiveOutputGen{mockGen: mockGen{name: "sensitive_output", category: module.CategoryFile}}
+	var raw string
+	if err := runner.RunSingle(context.Background(), gen, nil, func(ev module.TelemetryEvent) error {
+		raw = ev.Message
+		return nil
+	}, runner.Options{AuditLog: logger}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw != "synthetic-late-output-4538" || strings.Contains(string(data), raw) || !strings.Contains(string(data), module.RedactedValue) {
+		t.Fatal("sensitive output should be present only in raw telemetry")
+	}
+}
+
 func TestRunScenarioRedactsSensitiveInputInModuleAudit(t *testing.T) {
 	const secret = "scenario-secret-value"
 	const moduleName = "scenario_sensitive_input"
@@ -285,6 +379,63 @@ steps:
 	}
 	if !strings.Contains(string(data), module.RedactedValue) {
 		t.Fatal("audit log does not contain redaction marker")
+	}
+}
+
+func TestRunScenarioRedactsSensitiveURLProjections(t *testing.T) {
+	const host = "synthetic-marker.invalid"
+	const input = "HTTPS://" + host + "/private-path?z=synthetic-last&a=synthetic-first"
+	const tagged = "https://" + host + "/private-path?a=synthetic-first&mn=test-run&z=synthetic-last"
+	var registry module.Registry
+	registry.Register(func() module.Generator {
+		return &mockGen{
+			name:       "fake_http",
+			category:   module.CategoryNetwork,
+			paramSpecs: []module.ParamSpec{{Name: "target", Type: module.ParamString, Required: true}},
+			events: []module.TelemetryEvent{{
+				EventType: "http_get", Outcome: module.OutcomeError, Subject: module.Network("", tagged, ""), Message: "GET " + tagged,
+			}},
+			generateErr: fmt.Errorf("GET %q: lookup %s failed", tagged, host),
+		}
+	})
+	dir := t.TempDir()
+	scenarioPath := filepath.Join(dir, "scenario.yaml")
+	const scenario = `version: 1
+name: synthetic URL projection
+inputs:
+  target: {type: string, required: true, sensitive: true}
+steps:
+  - module: fake_http
+    params:
+      target: {input: target}
+`
+	if err := os.WriteFile(scenarioPath, []byte(scenario), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	auditPath := filepath.Join(dir, "audit.jsonl")
+	logger, err := audit.NewLogger(auditPath, "test", "test-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = logger.Close() })
+	var raw string
+	report, runErr := runner.RunScenario(context.Background(), scenarioPath, func(ev module.TelemetryEvent) error {
+		raw = ev.Subject.Network.URL
+		return nil
+	}, runner.Options{Registry: &registry, AuditLog: logger, RunID: "test-run", ScenarioInputs: module.Params{"target": input}})
+	if runErr == nil || raw != tagged {
+		t.Fatal("expected the generated error and unchanged raw network telemetry")
+	}
+	data, err := os.ReadFile(auditPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, managed := range map[string]string{"audit": string(data), "report": report.Error, "diagnostic": runErr.Error()} {
+		for _, component := range []string{host, "private-path", "synthetic-last", "synthetic-first"} {
+			if strings.Contains(managed, component) {
+				t.Errorf("%s exposes sensitive URL component %q", name, component)
+			}
+		}
 	}
 }
 
