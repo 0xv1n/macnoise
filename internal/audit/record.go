@@ -31,6 +31,7 @@ type Record struct {
 	Actor        *OCSFActor        `json:"actor,omitempty"`
 	Device       *OCSFDevice       `json:"device,omitempty"`
 	File         *OCSFFile         `json:"file,omitempty"`
+	FileResult   *OCSFFile         `json:"file_result,omitempty"`
 	Process      *OCSFProcess      `json:"process,omitempty"`
 	SrcEndpoint  *OCSFEndpoint     `json:"src_endpoint,omitempty"`
 	DstEndpoint  *OCSFEndpoint     `json:"dst_endpoint,omitempty"`

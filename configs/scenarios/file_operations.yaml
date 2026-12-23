@@ -1,0 +1,28 @@
+version: 1
+name: File Rename And Delete
+description: Renames an owned decoy, reads its new path, then deletes a separate owned decoy
+on_error: stop
+
+inputs:
+  base_dir:
+    type: path
+    default: /tmp
+
+steps:
+  - id: rename
+    module: file_rename
+    params:
+      base_dir:
+        input: base_dir
+
+  - id: read
+    module: file_read
+    params:
+      paths:
+        output: rename.paths
+
+  - id: delete
+    module: file_delete
+    params:
+      base_dir:
+        input: base_dir

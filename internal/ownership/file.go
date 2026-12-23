@@ -164,6 +164,23 @@ type Directory struct {
 	info os.FileInfo
 }
 
+// CreateTempDirectory creates a private directory and tracks its identity for cleanup.
+func CreateTempDirectory(baseDir, prefix string) (Directory, error) {
+	path, err := os.MkdirTemp(baseDir, prefix)
+	if err != nil {
+		return Directory{}, err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		_ = os.Remove(path)
+		return Directory{}, err
+	}
+	return Directory{path: path, info: info}, nil
+}
+
+// Path returns the tracked directory path.
+func (d Directory) Path() string { return d.path }
+
 // EnsureDirectories creates missing directories beneath the nearest existing
 // parent and returns only the directories it created.
 func EnsureDirectories(path string, mode os.FileMode) ([]Directory, error) {

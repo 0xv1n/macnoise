@@ -28,6 +28,7 @@ func TestClassify(t *testing.T) {
 		{"file", "archive_create", 1001, 1},
 		{"file", "dir_create", 1001, 1},
 		{"file", "file_create", 1001, 1},
+		{"file", "file_delete", 1001, 4},
 		{"file", "file_copy", 1001, 1},
 		{"file", "file_discover", 1001, 8},
 		{"file", "file_encrypt", 1001, 10},
@@ -36,6 +37,7 @@ func TestClassify(t *testing.T) {
 		{"file", "file_modify", 1001, 3},
 		{"file", "file_probe", 1001, 8},
 		{"file", "file_read", 1001, 2},
+		{"file", "file_rename", 1001, 5},
 		// plist (routed through the file/plist case)
 		{"plist", "plist_modify", 6003, 3},
 		{"plist", "plist_read_prior", 6003, 2},

@@ -1,6 +1,6 @@
 # file
 
-Bounded file discovery, literal file operations, archiving, hiding, and decoy encryption.
+Bounded file discovery, literal file operations, owned-decoy deletion and renaming, archiving, hiding, and decoy encryption.
 
 ## Modules
 
@@ -9,6 +9,21 @@ Creates up to 100 files in a literal directory and publishes their concrete path
 
 ### `file_modify`
 Appends to one literal path and publishes it. Maps to T1565.001. Cleanup restores the original only if no later writer changed or replaced the file; otherwise it reports a conflict and preserves the later state.
+
+### `file_delete`
+Creates one decoy in a new private directory, then deletes it. The module never accepts an existing source path. Emits directory creation, file creation, and file deletion events. Maps to T1070.004. Cleanup removes the private directory.
+
+```bash
+macnoise run file_delete --param base_dir=/var/tmp
+```
+
+### `file_rename`
+Creates one decoy in a new private directory, then renames it. Publishes the destination as `path` and `paths` for later scenario steps. The module never accepts an existing source path. Emits directory creation, file creation, and file rename events. Cleanup removes the renamed decoy and private directory if they are unchanged.
+
+```bash
+macnoise run file_rename --param base_dir=/var/tmp
+macnoise scenario configs/scenarios/file_operations.yaml
+```
 
 ### `file_find`
 Finds up to 100 regular files beneath literal roots without following symbolic links. Exact names, extensions, depth, result count, and file size can be bounded. Publishes the concrete paths for later scenario steps. Maps to T1083.

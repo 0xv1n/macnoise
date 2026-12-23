@@ -163,3 +163,47 @@ func TestLogEvent_RequiredFieldsByClass(t *testing.T) {
 		})
 	}
 }
+
+func TestLogEvent_RenameIncludesResult(t *testing.T) {
+	l, path := newTestLogger(t)
+	defer l.Close()
+
+	info := module.ModuleInfo{Name: "file_rename", Category: module.CategoryFile, Privileges: module.PrivilegeNone}
+	ev := module.TelemetryEvent{
+		Category: "file", EventType: "file_rename", Outcome: module.OutcomeExecuted,
+		Subject: module.File("/tmp/before.txt"),
+		Details: map[string]any{"source_path": "/tmp/before.txt", "destination_path": "/tmp/after.txt"},
+	}
+	if err := l.LogEvent(ev, info, module.Params{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	records := readRecords(t, path)
+	if len(records) != 1 || records[0].ActivityID != 5 || records[0].File == nil || records[0].File.Path != "/tmp/before.txt" || records[0].FileResult == nil || records[0].FileResult.Path != "/tmp/after.txt" {
+		t.Fatalf("rename audit record = %+v", records)
+	}
+}
+
+func TestLogEvent_FailedRenameHasNoResult(t *testing.T) {
+	l, path := newTestLogger(t)
+	defer l.Close()
+
+	info := module.ModuleInfo{Name: "file_rename", Category: module.CategoryFile, Privileges: module.PrivilegeNone}
+	ev := module.TelemetryEvent{
+		Category: "file", EventType: "file_rename", Outcome: module.OutcomeError,
+		Subject: module.File("/tmp/before.txt"),
+		Details: map[string]any{"source_path": "/tmp/before.txt", "destination_path": "/tmp/after.txt"},
+	}
+	if err := l.LogEvent(ev, info, module.Params{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	records := readRecords(t, path)
+	if len(records) != 1 || records[0].FileResult != nil {
+		t.Fatalf("failed rename audit record = %+v", records)
+	}
+}
