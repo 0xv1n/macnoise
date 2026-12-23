@@ -17,6 +17,14 @@ func pasteboardParams() []module.ParamSpec {
 	return []module.ParamSpec{{Name: "pasteboard", Description: "macOS pasteboard to access", Type: module.ParamString, Default: "general", Choices: pasteboards, Example: "find"}}
 }
 
+// byteCounter discards each chunk immediately, retaining only the length.
+type byteCounter int
+
+func (n *byteCounter) Write(p []byte) (int, error) {
+	*n += byteCounter(len(p))
+	return len(p), nil
+}
+
 type clipboardRead struct{}
 
 func (c *clipboardRead) Info() module.ModuleInfo {
@@ -39,20 +47,23 @@ func (c *clipboardRead) CheckPrereqs(context.Context, module.Params) error {
 
 func (c *clipboardRead) Generate(ctx context.Context, params module.Params, emit module.EventEmitter) error {
 	board := params.String("pasteboard", "general")
-	data, err := exec.CommandContext(ctx, "pbpaste", "-pboard", board, "-Prefer", "txt").Output()
+	var count byteCounter
+	cmd := exec.CommandContext(ctx, "pbpaste", "-pboard", board, "-Prefer", "txt")
+	cmd.Stdout = &count
+	err := cmd.Run()
 	ev := output.NewEvent(c.Info(), "clipboard_read", module.OutcomeExecuted,
-		module.Resource("clipboard", board, ""), fmt.Sprintf("pbpaste returned %d bytes from %s pasteboard", len(data), board))
+		module.Resource("clipboard", board, ""), fmt.Sprintf("pbpaste returned %d bytes from %s pasteboard", int(count), board))
 	if err != nil {
 		ev.Message = fmt.Sprintf("failed to read %s pasteboard", board)
 		ev.MITRE = []module.MITRE{}
 		return errors.Join(err, emit(output.WithError(ev, err)))
 	}
-	if len(data) == 0 {
+	if count == 0 {
 		ev.Outcome = module.OutcomeIndeterminate
 		ev.Message = fmt.Sprintf("pbpaste returned no data from %s pasteboard", board)
 		ev.MITRE = []module.MITRE{}
 	}
-	ev = output.WithDetails(ev, map[string]any{"pasteboard": board, "bytes_read": len(data)})
+	ev = output.WithDetails(ev, map[string]any{"pasteboard": board, "bytes_read": int(count)})
 	return emit(ev)
 }
 
