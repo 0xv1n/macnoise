@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/0xv1n/macnoise/internal/output"
 	"github.com/0xv1n/macnoise/pkg/module"
@@ -74,17 +75,26 @@ func (t *tccFDA) Generate(ctx context.Context, params module.Params, emit module
 	ev := output.NewEvent(info, "tcc_fda_probe", module.OutcomeExecuted, module.Resource("tcc_fda", "TCC.db", tccPath), fmt.Sprintf("attempting to read %s", tccPath))
 	details := map[string]any{"path": tccPath}
 
-	f, err := os.Open(tccPath)
+	// Opening a FIFO without O_NONBLOCK can outlive the module deadline.
+	f, err := os.OpenFile(tccPath, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err == nil {
+		defer func() { _ = f.Close() }()
+		var stat os.FileInfo
+		stat, err = f.Stat()
+		if err == nil {
+			if !stat.Mode().IsRegular() {
+				err = fmt.Errorf("FDA target is not a regular file: %s", tccPath)
+			} else {
+				details["file_size"] = stat.Size()
+			}
+		}
+	}
 	outcome := classifyProbe(err)
 	details["result"] = string(outcome)
 
 	switch outcome {
 	case probeGranted:
-		defer func() { _ = f.Close() }()
 		ev.Message = fmt.Sprintf("TCC FDA probe: read access granted to %s", tccPath)
-		if stat, statErr := f.Stat(); statErr == nil {
-			details["file_size"] = stat.Size()
-		}
 	case probeDenied:
 		ev.Message = fmt.Sprintf("TCC FDA probe: access denied to %s (expected without FDA)", tccPath)
 	case probeAbsent:
@@ -95,7 +105,7 @@ func (t *tccFDA) Generate(ctx context.Context, params module.Params, emit module
 
 	ev = output.WithOutcome(ev, eventOutcome(outcome), err)
 	ev = output.WithDetails(ev, details)
-	return emit(ev)
+	return emitProbe(emit, ev, err)
 }
 
 func (t *tccFDA) DryRun(params module.Params) []string {
