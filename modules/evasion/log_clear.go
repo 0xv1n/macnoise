@@ -112,10 +112,15 @@ func timestomp(info module.ModuleInfo, target string) (module.TelemetryEvent, ow
 // logErase attempts `log erase --all`. Without root this fails, and the
 // denied exec is exactly the telemetry a detection should fire on.
 func logErase(ctx context.Context, info module.ModuleInfo) module.TelemetryEvent {
-	out, err := exec.CommandContext(ctx, "log", "erase", "--all").CombinedOutput()
+	cmd := exec.CommandContext(ctx, "log", "erase", "--all")
+	out, err := cmd.CombinedOutput()
+	pid := 0
+	if cmd.Process != nil {
+		pid = cmd.Process.Pid
+	}
 	if err != nil {
 		ev := output.NewEvent(info, "log_erase_attempt", module.OutcomeDenied,
-			module.Process("log", "/usr/bin/log", "log erase --all", 0),
+			module.Process("log", "/usr/bin/log", "log erase --all", pid),
 			"log erase --all denied (expected without root)")
 		ev = output.WithOutcome(ev, module.OutcomeDenied, err)
 		return output.WithDetails(ev, map[string]any{
@@ -126,7 +131,7 @@ func logErase(ctx context.Context, info module.ModuleInfo) module.TelemetryEvent
 	}
 
 	ev := output.NewEvent(info, "log_erase_attempt", module.OutcomeExecuted,
-		module.Process("log", "/usr/bin/log", "log erase --all", 0),
+		module.Process("log", "/usr/bin/log", "log erase --all", pid),
 		"log erase --all succeeded")
 	return output.WithDetails(ev, map[string]any{
 		"command":   "log erase --all",

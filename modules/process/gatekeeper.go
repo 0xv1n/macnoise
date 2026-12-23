@@ -96,6 +96,7 @@ func (p *procGatekeeper) Generate(ctx context.Context, params module.Params, emi
 
 	spctlEv := output.NewEvent(info, "spctl_status_check", module.OutcomeError, module.Process("spctl", "/usr/sbin/spctl", "spctl --status", 0), "checking Gatekeeper status via spctl --status")
 	spctlResult, spctlErr := subprocess.Run(ctx, "spctl", "--status")
+	spctlEv.Subject.Process.PID = spctlResult.PID
 	if spctlErr != nil {
 		spctlEv.Outcome = module.OutcomeExecuted
 		spctlEv.Message = "Gatekeeper status check returned error (expected on some configs)"

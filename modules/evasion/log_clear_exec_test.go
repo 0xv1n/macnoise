@@ -69,6 +69,9 @@ func TestLogClearGenerate_RealExecution(t *testing.T) {
 	if events[1].Outcome != module.OutcomeDenied || events[1].Error == "" {
 		t.Errorf("log erase = %+v, want denied", events[1])
 	}
+	if events[1].Subject.Process.PID <= 0 {
+		t.Errorf("log erase PID = %d, want launched child PID", events[1].Subject.Process.PID)
+	}
 	out, _ := events[1].Details["output"].(string)
 	if !strings.Contains(strings.ToLower(out), "root") {
 		t.Errorf("log erase output = %q, want a root requirement", out)

@@ -106,6 +106,7 @@ func (p *procOsascript) Generate(ctx context.Context, params module.Params, emit
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
+	ev.Subject.Process.PID = result.PID
 	safeOutput := sanitizeOsascriptOutput(script, string(result.Output))
 	if err != nil {
 		ev.Outcome = module.OutcomeExecuted

@@ -12,6 +12,7 @@ type Result struct {
 	Output         []byte
 	ExitCode       int
 	ExecutablePath string
+	PID            int
 }
 
 // Run executes one process, captures its combined output, and waits for it to exit.
@@ -38,6 +39,9 @@ func run(ctx context.Context, dir, executable string, args ...string) (Result, e
 	configureCancellation(cmd)
 	output, err := cmd.CombinedOutput()
 	result.Output = output
+	if cmd.Process != nil {
+		result.PID = cmd.Process.Pid
+	}
 	if cmd.ProcessState != nil {
 		result.ExitCode = cmd.ProcessState.ExitCode()
 	}

@@ -23,6 +23,9 @@ func runInject(t *testing.T, params module.Params) module.TelemetryEvent {
 	if len(events) != 1 {
 		t.Fatalf("expected 1 event, got %d", len(events))
 	}
+	if events[0].Subject.Process.PID <= 0 {
+		t.Fatalf("process PID = %d, want launched target PID", events[0].Subject.Process.PID)
+	}
 	return events[0]
 }
 
