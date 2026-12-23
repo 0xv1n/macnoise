@@ -102,6 +102,9 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 			report.Error = resultErr.Error()
 		}
 	}()
+	if err := audit.ValidateRunID(opts.RunID); err != nil {
+		return report, fmt.Errorf("run ID: %w", err)
+	}
 
 	workspace, err := os.MkdirTemp("", "macnoise-scenario-")
 	if err != nil {

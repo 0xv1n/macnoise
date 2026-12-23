@@ -126,6 +126,19 @@ func TestDNSExfilRejectsUnrepresentableQuery(t *testing.T) {
 	}
 }
 
+func TestDNSExfilPrereqsIncludeRunIDInNameLimit(t *testing.T) {
+	baseDomain := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 40)
+	params := module.Params{"payload": "test", "base_domain": baseDomain}
+	mod := &netDNSExfil{}
+	if err := mod.ValidateParams(params); err != nil {
+		t.Fatalf("params without run ID should fit: %v", err)
+	}
+	ctx := module.ContextWithRunID(context.Background(), "deadbeef01234567")
+	if err := mod.CheckPrereqs(ctx, params); err == nil || !strings.Contains(err.Error(), "exceeds DNS name max") {
+		t.Fatalf("CheckPrereqs error = %v, want name length error with run ID", err)
+	}
+}
+
 func TestExfilQueries_RunIDLabel(t *testing.T) {
 	runID := "deadbeef01234567"
 	queries := requireExfilQueries(t, "macnoise-exfil-test", defaultExfilDomain, runID)

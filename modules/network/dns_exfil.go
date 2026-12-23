@@ -56,7 +56,12 @@ func (n *netDNSExfil) ParamSpecs() []module.ParamSpec {
 }
 
 func (n *netDNSExfil) CheckPrereqs(ctx context.Context, params module.Params) error {
-	return n.ValidateParams(params)
+	_, err := exfilQueries(
+		params.String("payload", "macnoise-exfil-test"),
+		params.String("base_domain", defaultExfilDomain),
+		module.RunIDFromContext(ctx),
+	)
+	return err
 }
 
 func (n *netDNSExfil) ValidateParams(params module.Params) error {

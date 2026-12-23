@@ -60,6 +60,9 @@ func buildRoot() *cobra.Command {
 		Long: `MacNoise generates realistic macOS telemetry noise for security research,
 EDR validation, and detection engineering.`,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if err := audit.ValidateRunID(globalRunID); err != nil {
+				return fmt.Errorf("--run-id: %w", err)
+			}
 			cfg, err := config.Load(globalConfig)
 			if err != nil {
 				return err
