@@ -7,7 +7,7 @@ This reference is generated from the module registry. Use `macnoise info <module
 - [network](#network) (8)
 - [process](#process) (5)
 - [file](#file) (12)
-- [tcc](#tcc) (4)
+- [tcc](#tcc) (6)
 - [service](#service) (6)
 - [plist](#plist) (2)
 - [evasion](#evasion) (2)
@@ -596,6 +596,24 @@ Probes Accessibility permission by reading UI elements via System Events
 | Event types | `tcc_accessibility_probe` |
 | ATT&CK | [T1056.001](https://attack.mitre.org/techniques/T1056/001/) Input Capture: Keylogging |
 
+### `tcc_camera`
+
+Checks or requests camera permission through AVFoundation
+
+| Metadata | Value |
+|---|---|
+| Privilege | `camera` |
+| Minimum macOS | `10.15` |
+| Tags | `tcc`, `camera`, `privacy`, `avfoundation` |
+| Event types | `tcc_camera_permission` |
+| ATT&CK | - |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `request_access` | `boolean` | no | no | `true` | - | - | Request permission when the current status is not determined (may show a macOS dialog) |
+
 ### `tcc_contacts`
 
 Attempts to enumerate the AddressBook directory to probe Contacts TCC permission
@@ -631,6 +649,24 @@ Attempts to read TCC.db to probe Full Disk Access permission
 | Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
 |---|---|---|---|---|---|---|---|
 | `tcc_path` | `path` | no | no | `""` | `"/Library/Application Support/com.apple.TCC/TCC.db"` | - | Path to the TCC-gated file to probe (defaults to the per-user TCC.db) |
+
+### `tcc_microphone`
+
+Checks or requests microphone permission through AVFoundation
+
+| Metadata | Value |
+|---|---|
+| Privilege | `microphone` |
+| Minimum macOS | `10.15` |
+| Tags | `tcc`, `microphone`, `privacy`, `avfoundation` |
+| Event types | `tcc_microphone_permission` |
+| ATT&CK | - |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `request_access` | `boolean` | no | no | `true` | - | - | Request permission when the current status is not determined (may show a macOS dialog) |
 
 ### `tcc_screen_recording`
 

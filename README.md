@@ -19,13 +19,13 @@ MacNoise is intended for **authorized** security testing on systems you own or h
 
 ## Quick start
 
-Build from a checkout with Go 1.24 or later and Make:
+Build on macOS from a checkout with Go 1.24 or later, Make, and the Xcode Command Line Tools:
 
 ```bash
 make build
 ```
 
-Run the binary on macOS. To cross-compile, use `make build-amd64` for Intel Macs, `make build-arm64` for Apple silicon, or `make release` for both.
+The macOS build links AVFoundation and embeds the Camera and Microphone permission descriptions. Use `make build-amd64` for Intel Macs, `make build-arm64` for Apple silicon, or `make release` for both architectures.
 
 List modules and inspect the one you want to run:
 
@@ -58,7 +58,7 @@ The generated [module catalog](docs/module-catalog.md) lists every module, param
 | [network](modules/network/README.md) | TCP and UDP traffic, HTTP, listeners, reverse shells, DNS, and TLS |
 | [process](modules/process/README.md) | Execution, signal delivery, dylib injection, Gatekeeper bypass, and osascript |
 | [file](modules/file/README.md) | Discovery, reads, copies, creation, modification, mode and ownership changes, deletion, renaming, archiving, hiding, and decoy encryption |
-| [tcc](modules/tcc/README.md) | Full Disk Access, Contacts, Accessibility, and Screen Recording probes |
+| [tcc](modules/tcc/README.md) | Full Disk Access, Contacts, Accessibility, Screen Recording, Camera, and Microphone probes |
 | [credential](modules/credential/README.md) | Native credential-store access |
 | [volume](modules/volume/README.md) | Disk-image creation and mounted-volume lifecycle |
 | [service](modules/service/README.md) | Launchd enumeration, LaunchAgent and LaunchDaemon persistence, cron, shell profiles, and Login Items |

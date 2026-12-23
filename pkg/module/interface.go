@@ -19,6 +19,8 @@ const (
 	PrivilegeAdmin           Privilege = "admin"
 	PrivilegeFullDiskAccess  Privilege = "full_disk_access"
 	PrivilegeContacts        Privilege = "contacts"
+	PrivilegeCamera          Privilege = "camera"
+	PrivilegeMicrophone      Privilege = "microphone"
 	PrivilegeAccessibility   Privilege = "accessibility"
 	PrivilegeScreenRecording Privilege = "screen_recording"
 )
