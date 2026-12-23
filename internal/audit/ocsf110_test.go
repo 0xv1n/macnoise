@@ -19,6 +19,8 @@ func TestOCSF110SerializedEventContracts(t *testing.T) {
 		classUID  int
 	}{
 		{"tcp connect", "network", "tcp_connect", module.Network("127.0.0.1:443", "", ""), nil, 4001},
+		{"udp send", "network", "udp_send", module.Network("127.0.0.1:5353", "", ""), map[string]any{"source_addr": "127.0.0.1:41000", "local": true}, 4001},
+		{"udp receive", "network", "udp_receive", module.Network("127.0.0.1:41000", "", ""), map[string]any{"local_addr": "127.0.0.1:5353"}, 4001},
 		{"tcp listen", "network", "tcp_listen", module.Network("127.0.0.1:8080", "", ""), nil, 4001},
 		{"dns query", "network", "dns_lookup", module.Network("", "", "example.com"), nil, 4003},
 		{"http post", "network", "http_post", module.Network("", "https://example.com:8443/upload", ""), map[string]any{"status_code": 200}, 4002},
@@ -48,6 +50,18 @@ func TestOCSF110SerializedEventContracts(t *testing.T) {
 			rec := serializedRecord(t, path)
 			checkOCSF110Contract(t, rec, tt.classUID)
 			switch tt.eventType {
+			case "udp_send":
+				connection := nested(t, rec, "connection_info")
+				if rec["activity_id"] != float64(6) || nested(t, rec, "dst_endpoint")["port"] != float64(5353) ||
+					nested(t, rec, "src_endpoint")["port"] != float64(41000) ||
+					connection["protocol_name"] != "udp" || connection["protocol_num"] != float64(17) || connection["direction_id"] != float64(4) {
+					t.Fatalf("UDP send mapping = %v", rec)
+				}
+			case "udp_receive":
+				if rec["activity_id"] != float64(6) || nested(t, rec, "src_endpoint")["port"] != float64(41000) ||
+					nested(t, rec, "dst_endpoint")["port"] != float64(5353) || nested(t, rec, "connection_info")["direction_id"] != float64(4) {
+					t.Fatalf("UDP receive mapping = %v", rec)
+				}
 			case "http_post":
 				if nested(t, rec, "http_request")["http_method"] != "POST" || nested(t, rec, "http_response")["code"] != float64(200) {
 					t.Fatalf("HTTP request/response = %v/%v", rec["http_request"], rec["http_response"])
@@ -118,6 +132,61 @@ func TestOCSF110OmitsOutOfRangeEndpointPort(t *testing.T) {
 	rec := serializedRecord(t, path)
 	if port := nested(t, rec, "dst_endpoint")["port"]; port != nil {
 		t.Fatalf("out-of-range destination port = %v, want omitted", port)
+	}
+}
+
+func TestOCSF110FailedUDPReceiveDoesNotInventSource(t *testing.T) {
+	l, path := newTestLogger(t)
+	ev := module.TelemetryEvent{
+		Category:  "network",
+		EventType: "udp_receive",
+		Outcome:   module.OutcomeError,
+		Subject:   module.Network("127.0.0.1:5353", "", ""),
+	}
+	if err := l.LogEvent(ev, module.ModuleInfo{Name: "net_udp", Category: module.CategoryNetwork}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rec := serializedRecord(t, path)
+	if rec["src_endpoint"] != nil || nested(t, rec, "dst_endpoint")["port"] != float64(5353) {
+		t.Fatalf("failed UDP receive endpoints = %v/%v", rec["src_endpoint"], rec["dst_endpoint"])
+	}
+}
+
+func TestOCSF110UDPSendDirection(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		address   string
+		local     bool
+		outcome   module.Outcome
+		direction int
+	}{
+		{"explicit loopback", "127.0.0.1:5353", true, module.OutcomeExecuted, 4},
+		{"failed explicit loopback", "127.0.0.1:5353", true, module.OutcomeDenied, 4},
+		{"outbound target", "192.0.2.1:5353", false, module.OutcomeExecuted, 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			l, path := newTestLogger(t)
+			ev := module.TelemetryEvent{
+				Category:  "network",
+				EventType: "udp_send",
+				Outcome:   tt.outcome,
+				Subject:   module.Network(tt.address, "", ""),
+				Details:   map[string]any{"local": tt.local},
+			}
+			if err := l.LogEvent(ev, module.ModuleInfo{Name: "net_udp", Category: module.CategoryNetwork}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := l.Close(); err != nil {
+				t.Fatal(err)
+			}
+			rec := serializedRecord(t, path)
+			if got := nested(t, rec, "connection_info")["direction_id"]; got != float64(tt.direction) {
+				t.Fatalf("direction_id = %v, want %d", got, tt.direction)
+			}
+		})
 	}
 }
 

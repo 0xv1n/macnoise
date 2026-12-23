@@ -4,7 +4,7 @@
 
 This reference is generated from the module registry. Use `macnoise info <module>` to inspect one module at the command line, or `macnoise list --format jsonl` for machine-readable catalog entries.
 
-- [network](#network) (7)
+- [network](#network) (8)
 - [process](#process) (5)
 - [file](#file) (12)
 - [tcc](#tcc) (4)
@@ -153,6 +153,26 @@ Performs TLS handshakes to configurable endpoints and reports negotiated version
 |---|---|---|---|---|---|---|---|
 | `targets` | `string_list` | no | no | `["example.com:443","github.com:443"]` | `["10.0.0.1:8443","c2.attacker.invalid:443"]` | - | Host:port pairs to connect to |
 | `insecure` | `boolean` | no | no | `false` | `true` | - | Skip certificate verification (true/false) |
+
+### `net_udp`
+
+Sends a UDP datagram and, by default, receives it on a local socket
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `udp`, `datagram`, `network` |
+| Event types | `udp_send`, `udp_receive` |
+| ATT&CK | [T1095](https://attack.mitre.org/techniques/T1095/) Non-Application Layer Protocol |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `target` | `string` | no | no | `""` | `"10.0.0.1"` | - | Remote host; empty sends to a local receiver |
+| `port` | `integer` | no | no | `0` | `5353` | 0-65535 | Remote UDP port, or local bind port when target is empty (0 chooses a free port) |
+| `payload` | `string` | no | no | `"MACNOISE_UDP"` | `"telemetry probe"` | - | Datagram contents |
 
 ## process
 

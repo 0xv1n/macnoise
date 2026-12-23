@@ -179,6 +179,18 @@ func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, para
 		rec.Job = extractJob(ev)
 	case 4001, 4002, 4003:
 		rec.SrcEndpoint = localEndpoint(l.device)
+		if ev.EventType == "udp_send" || ev.EventType == "udp_receive" {
+			direction := 2
+			if ev.EventType == "udp_receive" || ev.Details["local"] == true {
+				direction = 4
+			}
+			rec.ConnectionInfo = &OCSFConnectionInfo{DirectionID: direction, ProtocolName: "udp", ProtocolNum: 17}
+			if source, ok := ev.Details["source_addr"].(string); ok {
+				if endpoint := networkEndpoint(&module.NetworkSubject{Address: source}); endpoint != nil {
+					rec.SrcEndpoint = endpoint
+				}
+			}
+		}
 		if ev.Subject.Network != nil {
 			switch ev.EventType {
 			case "tcp_listen":
@@ -188,6 +200,19 @@ func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, para
 			case "tcp_accept":
 				rec.SrcEndpoint = networkEndpoint(ev.Subject.Network)
 				rec.DstEndpoint = localEndpoint(l.device)
+			case "udp_receive":
+				if ev.Outcome == module.OutcomeError {
+					rec.SrcEndpoint = nil
+					rec.DstEndpoint = networkEndpoint(ev.Subject.Network)
+				} else {
+					rec.SrcEndpoint = networkEndpoint(ev.Subject.Network)
+					rec.DstEndpoint = localEndpoint(l.device)
+					if local, ok := ev.Details["local_addr"].(string); ok {
+						if endpoint := networkEndpoint(&module.NetworkSubject{Address: local}); endpoint != nil {
+							rec.DstEndpoint = endpoint
+						}
+					}
+				}
 			default:
 				if cl.ClassUID != 4003 {
 					rec.DstEndpoint = networkEndpoint(ev.Subject.Network)
