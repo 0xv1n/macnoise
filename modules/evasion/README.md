@@ -19,12 +19,14 @@ Run the [anti-forensics scenario](../../configs/scenarios/anti_forensics.yaml) t
 macnoise scenario configs/scenarios/anti_forensics.yaml --dry-run
 ```
 
-### `evade_masquerade`
-Copies a benign system utility (default `/usr/bin/true`) into a staging directory under a name that impersonates a legitimate macOS process (default `com.apple.WindowServer`), then executes it. The exec fires for a process whose name and location masquerade as a trusted system component while its real provenance differs. Maps to T1036.003, T1036.005.
+### `evade_masquerade_copy`
+Copies a benign system utility (default `/usr/bin/true`) into a staging directory under a name that impersonates a legitimate macOS process (default `com.apple.WindowServer`). Publishes the exact copied path for a following `proc_exec` step. Maps to T1036.003 and T1036.005.
 
 The staged binary lives in the staging directory (default `/tmp/macnoise_masquerade`). MacNoise refuses to replace an existing destination. Cleanup removes only the unchanged binary and directories created by that invocation.
 
+Run the [masquerade scenario](../../configs/scenarios/masquerade.yaml) to copy and execute the staged utility:
+
 ```bash
-macnoise run evade_masquerade
-macnoise run evade_masquerade --param masquerade_name=mdworker_shared --param source_binary=/bin/cp
+macnoise scenario configs/scenarios/masquerade.yaml --dry-run
+macnoise scenario configs/scenarios/masquerade.yaml --input masquerade_name=mdworker_shared
 ```

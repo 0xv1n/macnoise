@@ -193,7 +193,7 @@ Executes an explicit argument vector without invoking an implicit shell
 
 | Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
 |---|---|---|---|---|---|---|---|
-| `executable` | `string` | no | no | `"/usr/bin/true"` | `"/usr/bin/id"` | - | Executable name or path |
+| `executable` | `path` | no | no | `"/usr/bin/true"` | `"/usr/bin/id"` | - | Executable name or path |
 | `args` | `string_list` | no | yes | `[]` | `["-un"]` | - | Exact arguments passed to the executable |
 | `working_dir` | `path` | no | no | `""` | `"/Volumes/Delivery"` | - | Working directory for the process |
 | `accept_nonzero` | `boolean` | no | no | `false` | `true` | - | Treat a completed non-zero exit as generated telemetry |
@@ -915,16 +915,16 @@ Attempts to erase macOS unified logs
 | Event types | `log_erase_attempt` |
 | ATT&CK | [T1070.002](https://attack.mitre.org/techniques/T1070/002/) Indicator Removal: Clear Linux or Mac System Logs |
 
-### `evade_masquerade`
+### `evade_masquerade_copy`
 
-Copies a system utility to a name impersonating a legitimate process and executes it to generate masquerading telemetry
+Copies a benign executable under a name impersonating a legitimate macOS process
 
 | Metadata | Value |
 |---|---|
 | Privilege | `none` |
 | Minimum macOS | `12.0` |
 | Tags | `evasion`, `masquerade`, `rename`, `defense-evasion` |
-| Event types | `masquerade_copy`, `masquerade_exec` |
+| Event types | `masquerade_copy` |
 | ATT&CK | [T1036.003](https://attack.mitre.org/techniques/T1036/003/) Masquerading: Rename System Utilities<br>[T1036.005](https://attack.mitre.org/techniques/T1036/005/) Masquerading: Match Legitimate Name or Location |
 
 #### Parameters
@@ -932,8 +932,14 @@ Copies a system utility to a name impersonating a legitimate process and execute
 | Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
 |---|---|---|---|---|---|---|---|
 | `stage_dir` | `path` | no | no | `"/tmp/macnoise_masquerade"` | `"/var/tmp/macnoise_masquerade"` | - | Directory for the masqueraded binary |
-| `source_binary` | `path` | no | no | `"/usr/bin/true"` | `"/bin/cp"` | - | Benign system utility to copy and run |
-| `masquerade_name` | `string` | no | no | `"com.apple.WindowServer"` | `"mdworker_shared"` | - | Legitimate-looking name to run the copy under |
+| `source_binary` | `path` | no | no | `"/usr/bin/true"` | `"/bin/cp"` | - | Benign system utility to copy |
+| `masquerade_name` | `string` | no | no | `"com.apple.WindowServer"` | `"mdworker_shared"` | - | Legitimate-looking filename for the copy |
+
+#### Outputs
+
+| Name | Type | Sensitive | Description |
+|---|---|---|---|
+| `path` | `path` | no | Concrete path of the copied executable |
 
 ### `evade_timestomp`
 

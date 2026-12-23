@@ -31,7 +31,7 @@ func (p *procExec) Info() module.ModuleInfo {
 
 func (p *procExec) ParamSpecs() []module.ParamSpec {
 	return []module.ParamSpec{
-		{Name: "executable", Description: "Executable name or path", Type: module.ParamString, Default: "/usr/bin/true", Example: "/usr/bin/id"},
+		{Name: "executable", Description: "Executable name or path", Type: module.ParamPath, Default: "/usr/bin/true", Example: "/usr/bin/id"},
 		{Name: "args", Description: "Exact arguments passed to the executable", Type: module.ParamStringList, Sensitive: true, Default: []string{}, Example: []string{"-un"}},
 		{Name: "working_dir", Description: "Working directory for the process", Type: module.ParamPath, Default: "", Example: "/Volumes/Delivery"},
 		{Name: "accept_nonzero", Description: "Treat a completed non-zero exit as generated telemetry", Type: module.ParamBoolean, Default: false, Example: true},
