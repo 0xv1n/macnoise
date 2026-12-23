@@ -50,16 +50,11 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 		return fmt.Errorf("run ID: %w", err)
 	}
 	info := gen.Info()
-	normalized, err := module.NormalizeParams(gen.ParamSpecs(), params)
+	normalized, unresolved, err := normalizeInvocationParams(gen, params)
 	if err != nil {
 		return fmt.Errorf("[%s] params: %w", info.Name, err)
 	}
 	params = normalized
-	if validator, ok := gen.(module.ParamValidator); ok {
-		if err := validator.ValidateParams(params); err != nil {
-			return fmt.Errorf("[%s] params: %w", info.Name, err)
-		}
-	}
 	auditParams := module.RedactParams(gen.ParamSpecs(), params)
 	for _, name := range opts.auditSensitiveParams {
 		if _, ok := auditParams[name]; ok {
@@ -97,10 +92,8 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 			return fmt.Errorf("[%s] prereqs: %w", info.Name, err)
 		}
 	}
-	lifecycle.PrereqResult = "pass"
-
 	if opts.DryRun {
-		for _, action := range gen.DryRun(params) {
+		for _, action := range previewActions(gen, params, unresolved) {
 			fmt.Fprintf(os.Stderr, "[dry-run] [%s] %s\n", info.Name, action)
 		}
 		if opts.AuditLog != nil {
@@ -111,6 +104,7 @@ func RunSingle(ctx context.Context, gen module.Generator, params module.Params, 
 		}
 		return nil
 	}
+	lifecycle.PrereqResult = "pass"
 
 	var eventsEmitted int
 	eventEmit := emit

@@ -210,7 +210,7 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 			report.CleanupStatus = "not_applicable"
 		} else {
 			gen, _ := e.registry.Get(step.module)
-			params, err := resolveBindings(step.params, inputValues, stepValues, e.opts.DryRun, gen.ParamSpecs())
+			params, err := resolveBindings(step.params, inputValues, stepValues, e.opts.DryRun)
 			if err != nil {
 				stepErr = err
 			} else {
@@ -231,9 +231,6 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 				stepErr = RunSingle(e.ctx, gen, params, e.emit, invocationOpts)
 				if !registered {
 					report.CleanupStatus = "not_required"
-				}
-				if e.opts.DryRun && stepErr == nil {
-					outputs = previewOutputs(step.outputs)
 				}
 			}
 		}
@@ -266,9 +263,12 @@ func (e *scenarioExecution) runPlan(plan *scenarioPlan, inputValues module.Param
 		}
 	}
 
+	if e.opts.DryRun {
+		return reports, nil, runErr
+	}
 	exported := make(module.Params, len(plan.outputs))
 	for name, binding := range plan.outputs {
-		value, err := resolveBinding(binding, inputValues, stepValues, e.opts.DryRun, module.ParamSpec{Name: name, Type: binding.typeName})
+		value, err := resolveBinding(binding, inputValues, stepValues, false)
 		if err != nil {
 			runErr = errors.Join(runErr, fmt.Errorf("scenario %q output %q: %w", plan.scenario.Name, name, err))
 			continue
@@ -292,7 +292,7 @@ func resolvePlanInputs(bindings map[string]valueBinding, parentInputs module.Par
 	values := make(module.Params, len(bindings))
 	for _, name := range sortedKeys(bindings) {
 		binding := bindings[name]
-		value, err := resolveBinding(binding, parentInputs, parentSteps, preview, module.ParamSpec{Name: name, Type: binding.typeName})
+		value, err := resolveBinding(binding, parentInputs, parentSteps, preview)
 		if err != nil {
 			return nil, fmt.Errorf("input %q: %w", name, err)
 		}
@@ -301,14 +301,10 @@ func resolvePlanInputs(bindings map[string]valueBinding, parentInputs module.Par
 	return values, nil
 }
 
-func resolveBindings(bindings map[string]valueBinding, inputs module.Params, steps map[string]module.Params, preview bool, specs []module.ParamSpec) (module.Params, error) {
-	byName := make(map[string]module.ParamSpec, len(specs))
-	for _, spec := range specs {
-		byName[spec.Name] = spec
-	}
+func resolveBindings(bindings map[string]valueBinding, inputs module.Params, steps map[string]module.Params, preview bool) (module.Params, error) {
 	params := make(module.Params, len(bindings))
 	for _, name := range sortedKeys(bindings) {
-		value, err := resolveBinding(bindings[name], inputs, steps, preview, byName[name])
+		value, err := resolveBinding(bindings[name], inputs, steps, preview)
 		if err != nil {
 			return nil, fmt.Errorf("parameter %q: %w", name, err)
 		}
@@ -317,7 +313,7 @@ func resolveBindings(bindings map[string]valueBinding, inputs module.Params, ste
 	return params, nil
 }
 
-func resolveBinding(binding valueBinding, inputs module.Params, steps map[string]module.Params, preview bool, spec module.ParamSpec) (any, error) {
+func resolveBinding(binding valueBinding, inputs module.Params, steps map[string]module.Params, preview bool) (any, error) {
 	switch {
 	case binding.input != "":
 		value, ok := inputs[binding.input]
@@ -326,26 +322,18 @@ func resolveBinding(binding valueBinding, inputs module.Params, steps map[string
 		}
 		return value, nil
 	case binding.ref != nil:
+		if preview {
+			return unresolvedBinding(binding.label), nil
+		}
 		if outputs, ok := steps[binding.ref.step]; ok {
 			if value, ok := outputs[binding.ref.name]; ok {
 				return value, nil
 			}
 		}
-		if preview {
-			return placeholderValue(spec, binding.label), nil
-		}
 		return nil, fmt.Errorf("output %s.%s has no runtime value", binding.ref.step, binding.ref.name)
 	default:
 		return binding.literal, nil
 	}
-}
-
-func previewOutputs(specs map[string]module.OutputSpec) module.Params {
-	outputs := make(module.Params, len(specs))
-	for name, spec := range specs {
-		outputs[name] = placeholderValue(module.ParamSpec{Name: name, Type: spec.Type}, "runtime:"+name)
-	}
-	return outputs
 }
 
 func redactOutputs(outputs module.Params, specs map[string]module.OutputSpec) module.Params {
