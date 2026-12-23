@@ -91,6 +91,7 @@ Sends HTTP requests with an exact method and body
 | `target` | `string` | no | no | `"http://example.com"` | `"https://10.0.0.1/collect"` | - | Absolute HTTP or HTTPS URL |
 | `method` | `string` | no | no | `"GET"` | `"POST"` | one of `GET`, `POST` | HTTP request method |
 | `body` | `string` | no | yes | `""` | `"decoy payload"` | - | Exact request body |
+| `body_file` | `path` | no | no | - | `"/tmp/payload.zip"` | - | File whose bytes become the request body instead of body |
 | `content_type` | `string` | no | no | `""` | `"application/json"` | - | Content-Type header value |
 | `count` | `integer` | no | no | `1` | `3` | min 1 | Number of request attempts |
 | `interval` | `integer` | no | no | `0` | `2` | min 0 | Seconds between requests |
