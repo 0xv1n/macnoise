@@ -28,6 +28,7 @@ func TestClassify(t *testing.T) {
 		{"file", "archive_create", 1001, 1},
 		{"file", "dir_create", 1001, 1},
 		{"file", "file_create", 1001, 1},
+		{"file", "file_chmod", 1001, 6},
 		{"file", "file_delete", 1001, 4},
 		{"file", "file_copy", 1001, 1},
 		{"file", "file_discover", 1001, 8},

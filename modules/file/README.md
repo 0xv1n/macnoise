@@ -7,6 +7,13 @@ Bounded file discovery, literal file operations, owned-decoy deletion and renami
 ### `file_create`
 Creates up to 100 files in a literal directory and publishes their concrete paths. `filename` and `content` create one exact, named file; `executable=true` uses mode 0755 for mounted-execution recipes. Existing files are never overwritten. Maps to T1074.001. Cleanup removes only unchanged files created by that invocation.
 
+### `file_chmod`
+Creates a unique private decoy in `work_dir`, sets its mode from 0600 to the requested four-digit octal mode, and publishes the path and observed mode. The mode must retain owner read permission so cleanup can verify the file before removing it. Existing files are never changed, and cleanup preserves later content or mode changes. Maps to T1222.002.
+
+```bash
+macnoise run file_chmod --param mode=0755
+```
+
 ### `file_modify`
 Appends to one literal path and publishes it. Maps to T1565.001. Cleanup restores the original only if no later writer changed or replaced the file; otherwise it reports a conflict and preserves the later state.
 
