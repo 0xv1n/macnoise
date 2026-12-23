@@ -1,0 +1,31 @@
+version: 1
+name: AMOS Executable Permission Change
+description: Creates an owned decoy and sets its executable bit with chmod
+on_error: stop
+
+inputs:
+  work_dir:
+    type: path
+    default: /tmp/macnoise_amos_chmod
+
+steps:
+  - id: decoy
+    module: file_create
+    params:
+      base_dir:
+        input: work_dir
+      filename: payload
+      content: MacNoise AMOS permission decoy
+
+  - module: proc_exec
+    params:
+      executable: /bin/chmod
+      args:
+        - +x
+        - payload
+      working_dir:
+        input: work_dir
+
+outputs:
+  path:
+    output: decoy.path
