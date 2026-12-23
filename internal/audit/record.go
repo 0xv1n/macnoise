@@ -41,6 +41,7 @@ type Record struct {
 	Query          *OCSFDNSQuery       `json:"query,omitempty"`
 	API            *OCSFAPI            `json:"api,omitempty"`
 	Job            *OCSFJob            `json:"job,omitempty"`
+	Clipboard      *OCSFClipboard      `json:"clipboard,omitempty"`
 	Unmapped       any                 `json:"unmapped,omitempty"`
 }
 
@@ -106,6 +107,11 @@ type OCSFJob struct {
 	Name   string    `json:"name,omitempty"`
 	TypeID int       `json:"type_id"`
 	File   *OCSFFile `json:"file,omitempty"`
+}
+
+// OCSFClipboard identifies the clipboard involved in an activity record.
+type OCSFClipboard struct {
+	Name string `json:"name"`
 }
 
 // OCSFMetadata carries OCSF product and log metadata embedded in every Record.

@@ -8,6 +8,7 @@ import (
 	"github.com/0xv1n/macnoise/internal/catalogdoc"
 	"github.com/0xv1n/macnoise/pkg/module"
 
+	_ "github.com/0xv1n/macnoise/modules/clipboard"
 	_ "github.com/0xv1n/macnoise/modules/credential"
 	_ "github.com/0xv1n/macnoise/modules/evasion"
 	_ "github.com/0xv1n/macnoise/modules/file"

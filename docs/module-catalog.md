@@ -13,6 +13,7 @@ This reference is generated from the module registry. Use `macnoise info <module
 - [evasion](#evasion) (2)
 - [credential](#credential) (1)
 - [volume](#volume) (2)
+- [clipboard](#clipboard) (2)
 
 ## network
 
@@ -918,3 +919,42 @@ Mounts one literal disk image read-only and publishes the observed mount point
 |---|---|---|---|
 | `mount_point` | `path` | no | Observed mounted-volume path |
 | `device` | `path` | no | Observed whole-disk device node |
+
+## clipboard
+
+### `clipboard_read`
+
+Reads macOS pasteboard data without emitting its contents
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `clipboard`, `pasteboard`, `collection` |
+| Event types | `clipboard_read` |
+| ATT&CK | [T1115](https://attack.mitre.org/techniques/T1115/) Clipboard Data |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `pasteboard` | `string` | no | no | `"general"` | `"find"` | one of `general`, `find`, `ruler`, `font` | macOS pasteboard to access |
+
+### `clipboard_write`
+
+Writes supplied text to a macOS pasteboard
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `clipboard`, `pasteboard`, `write` |
+| Event types | `clipboard_write` |
+| ATT&CK | - |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `pasteboard` | `string` | no | no | `"general"` | `"find"` | one of `general`, `find`, `ruler`, `font` | macOS pasteboard to access |
+| `text` | `string` | no | yes | `"MacNoise clipboard telemetry"` | `"decoy text"` | - | Text to place on the pasteboard |
