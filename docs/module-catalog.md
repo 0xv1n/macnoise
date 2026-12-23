@@ -6,7 +6,7 @@ This reference is generated from the module registry. Use `macnoise info <module
 
 - [network](#network) (8)
 - [process](#process) (5)
-- [file](#file) (12)
+- [file](#file) (14)
 - [tcc](#tcc) (6)
 - [service](#service) (6)
 - [plist](#plist) (2)
@@ -205,24 +205,6 @@ Executes an explicit argument vector without invoking an implicit shell
 | `output` | `string` | yes | Combined standard output and standard error |
 | `exit_code` | `integer` | no | Process exit code |
 
-### `proc_gatekeeper`
-
-Sets and removes com.apple.quarantine xattr to simulate Gatekeeper bypass telemetry
-
-| Metadata | Value |
-|---|---|
-| Privilege | `none` |
-| Minimum macOS | `12.0` |
-| Tags | `gatekeeper`, `quarantine`, `xattr`, `bypass` |
-| Event types | `test_file_create_fail`, `xattr_quarantine_set`, `xattr_quarantine_remove`, `spctl_status_check` |
-| ATT&CK | [T1553.001](https://attack.mitre.org/techniques/T1553/001/) Subvert Trust Controls: Gatekeeper Bypass |
-
-#### Parameters
-
-| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
-|---|---|---|---|---|---|---|---|
-| `target_path` | `path` | no | no | `"/tmp/macnoise_gatekeeper_test"` | `"/var/tmp/macnoise_gk"` | - | Path to the test file used for quarantine xattr operations |
-
 ### `proc_inject`
 
 Spawns a process with DYLD_INSERT_LIBRARIES to generate dylib injection telemetry
@@ -278,6 +260,18 @@ Forks a process then sends signals (SIGTERM, SIGSTOP, SIGCONT) to generate signa
 | Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
 |---|---|---|---|---|---|---|---|
 | `target_command` | `string` | no | no | `"sleep 30"` | `"sleep 60"` | - | Command to spawn as signal target |
+
+### `proc_spctl_status`
+
+Checks the global Gatekeeper status with spctl --status
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `gatekeeper`, `spctl`, `status` |
+| Event types | `spctl_status_check` |
+| ATT&CK | - |
 
 ## file
 
@@ -532,6 +526,54 @@ Modifies an existing file's content to generate file write/modify telemetry
 | Name | Type | Sensitive | Description |
 |---|---|---|---|
 | `path` | `path` | no | Concrete path modified by this invocation |
+
+### `file_quarantine_remove`
+
+Removes the quarantine extended attribute from one literal file
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `quarantine`, `xattr`, `remove`, `gatekeeper` |
+| Event types | `xattr_quarantine_remove`, `xattr_quarantine_check` |
+| ATT&CK | [T1553.001](https://attack.mitre.org/techniques/T1553/001/) Subvert Trust Controls: Gatekeeper Bypass |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `target_path` | `path` | yes | no | - | `"/tmp/owned-decoy"` | - | Literal file whose quarantine attribute to change |
+
+#### Outputs
+
+| Name | Type | Sensitive | Description |
+|---|---|---|---|
+| `path` | `path` | no | Literal file whose quarantine attribute changed |
+
+### `file_quarantine_set`
+
+Sets the quarantine extended attribute on one literal file
+
+| Metadata | Value |
+|---|---|
+| Privilege | `none` |
+| Minimum macOS | `12.0` |
+| Tags | `quarantine`, `xattr`, `set` |
+| Event types | `xattr_quarantine_set` |
+| ATT&CK | - |
+
+#### Parameters
+
+| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
+|---|---|---|---|---|---|---|---|
+| `target_path` | `path` | yes | no | - | `"/tmp/owned-decoy"` | - | Literal file whose quarantine attribute to change |
+
+#### Outputs
+
+| Name | Type | Sensitive | Description |
+|---|---|---|---|
+| `path` | `path` | no | Literal file whose quarantine attribute changed |
 
 ### `file_read`
 

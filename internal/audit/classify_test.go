@@ -55,9 +55,9 @@ func TestClassify(t *testing.T) {
 		{"process", "process_fork", 1007, 1},
 		{"process", "signal_send", 1007, 99},
 		{"process", "spctl_status_check", 1007, 1},
-		{"process", "test_file_create_fail", 1001, 1},
-		{"process", "xattr_quarantine_remove", 1001, 6},
-		{"process", "xattr_quarantine_set", 1001, 6},
+		{"file", "xattr_quarantine_remove", 1001, 6},
+		{"file", "xattr_quarantine_set", 1001, 6},
+		{"file", "xattr_quarantine_check", 1001, 8},
 
 		// service
 		{"service", "cron_job_create", 1006, 1},
