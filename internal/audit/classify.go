@@ -145,7 +145,7 @@ func fileActivity(eventType string) (int, string) {
 		return 4, "Delete"
 	case "file_rename":
 		return 5, "Rename"
-	case "file_hide_chflags", "file_chmod":
+	case "file_hide_chflags", "file_chmod", "file_chown":
 		return 6, "Set Attributes"
 	case "file_discover", "file_probe":
 		return 8, "Get Attributes"
