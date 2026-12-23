@@ -58,6 +58,7 @@ type OCSFFile struct {
 	TypeID int    `json:"type_id"`
 }
 
+// OCSFEndpoint identifies a source or destination network endpoint.
 type OCSFEndpoint struct {
 	IP       string `json:"ip,omitempty"`
 	Hostname string `json:"hostname,omitempty"`
@@ -65,27 +66,33 @@ type OCSFEndpoint struct {
 	Port     int    `json:"port,omitempty"`
 }
 
+// OCSFURL carries the URL of an HTTP request.
 type OCSFURL struct {
 	URLString string `json:"url_string"`
 }
 
+// OCSFHTTPRequest describes an HTTP request in a network activity record.
 type OCSFHTTPRequest struct {
 	HTTPMethod string   `json:"http_method"`
 	URL        *OCSFURL `json:"url,omitempty"`
 }
 
+// OCSFHTTPResponse carries the observed HTTP response code.
 type OCSFHTTPResponse struct {
 	Code int `json:"code"`
 }
 
+// OCSFDNSQuery identifies the domain requested by a DNS query.
 type OCSFDNSQuery struct {
 	Hostname string `json:"hostname"`
 }
 
+// OCSFAPI identifies the operation represented by an API activity record.
 type OCSFAPI struct {
 	Operation string `json:"operation"`
 }
 
+// OCSFJob identifies the service job involved in an activity record.
 type OCSFJob struct {
 	Name   string    `json:"name,omitempty"`
 	TypeID int       `json:"type_id"`

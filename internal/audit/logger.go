@@ -184,12 +184,13 @@ func (l *Logger) LogEvent(ev module.TelemetryEvent, info module.ModuleInfo, para
 					rec.DstEndpoint = networkEndpoint(ev.Subject.Network)
 				}
 			}
-			if cl.ClassUID == 4002 {
+			switch cl.ClassUID {
+			case 4002:
 				rec.HTTPRequest = &OCSFHTTPRequest{HTTPMethod: strings.ToUpper(cl.ActivityName), URL: &OCSFURL{URLString: ev.Subject.Network.URL}}
 				if code, ok := ev.Details["status_code"].(int); ok {
 					rec.HTTPResponse = &OCSFHTTPResponse{Code: code}
 				}
-			} else if cl.ClassUID == 4003 {
+			case 4003:
 				rec.Query = &OCSFDNSQuery{Hostname: ev.Subject.Network.Domain}
 			}
 		}
