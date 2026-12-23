@@ -93,6 +93,22 @@ func PrepareScenario(path string, inputs module.Params, registry *module.Registr
 	return &PreparedScenario{plan: plan, registry: registry}, nil
 }
 
+// SourcePaths lists the root scenario and all nested inputs protected from output writes.
+func (p *PreparedScenario) SourcePaths() []string {
+	var paths []string
+	var collect func(*scenarioPlan)
+	collect = func(plan *scenarioPlan) {
+		paths = append(paths, plan.path)
+		for _, step := range plan.steps {
+			if step.include != nil {
+				collect(step.include)
+			}
+		}
+	}
+	collect(p.plan)
+	return paths
+}
+
 // AuditLog returns the audit log path declared by the root scenario.
 func (p *PreparedScenario) AuditLog() string {
 	return p.plan.scenario.AuditLog

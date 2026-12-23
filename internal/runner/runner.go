@@ -44,21 +44,29 @@ type Options struct {
 	auditSensitiveParams []string
 }
 
+// ValidateParams applies the same input checks during category preflight and execution.
+func ValidateParams(gen module.Generator, params module.Params) (module.Params, error) {
+	normalized, err := module.NormalizeParams(gen.ParamSpecs(), params)
+	if err != nil {
+		return nil, fmt.Errorf("[%s] params: %w", gen.Info().Name, err)
+	}
+	if validator, ok := gen.(module.ParamValidator); ok {
+		if err := validator.ValidateParams(normalized); err != nil {
+			return nil, fmt.Errorf("[%s] params: %w", gen.Info().Name, err)
+		}
+	}
+	return normalized, nil
+}
+
 // RunSingle executes one module through its full lifecycle (prereqs → generate → cleanup).
 func RunSingle(ctx context.Context, gen module.Generator, params module.Params, emit module.EventEmitter, opts Options) (resultErr error) {
 	if err := audit.ValidateRunID(opts.RunID); err != nil {
 		return fmt.Errorf("run ID: %w", err)
 	}
 	info := gen.Info()
-	normalized, err := module.NormalizeParams(gen.ParamSpecs(), params)
+	params, err := ValidateParams(gen, params)
 	if err != nil {
-		return fmt.Errorf("[%s] params: %w", info.Name, err)
-	}
-	params = normalized
-	if validator, ok := gen.(module.ParamValidator); ok {
-		if err := validator.ValidateParams(params); err != nil {
-			return fmt.Errorf("[%s] params: %w", info.Name, err)
-		}
+		return err
 	}
 	auditParams := module.RedactParams(gen.ParamSpecs(), params)
 	for _, name := range opts.auditSensitiveParams {
