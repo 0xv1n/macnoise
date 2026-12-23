@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"runtime"
 	"strings"
@@ -113,6 +114,13 @@ func (p *procOsascript) Generate(ctx context.Context, params module.Params, emit
 	}
 	ev.Subject.Process.PID = result.PID
 	safeOutput := sanitizeOsascriptOutput(script, string(result.Output))
+	if err != nil && result.PID == 0 {
+		ev.MITRE = []module.MITRE{}
+		ev.Message = fmt.Sprintf("osascript did not launch: %v", err)
+		ev = output.WithError(ev, err)
+		ev = output.WithDetails(ev, map[string]any{"language": language, "script": script, "output": safeOutput})
+		return errors.Join(err, emit(ev))
+	}
 	if err != nil {
 		ev.Outcome = module.OutcomeExecuted
 		ev.Message = fmt.Sprintf("osascript returned error (telemetry generated): %v", err)

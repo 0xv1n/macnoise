@@ -70,10 +70,9 @@ func (p *procGatekeeper) Generate(ctx context.Context, params module.Params, emi
 	setEv.MITRE = []module.MITRE{}
 	setResult, setErr := subprocess.Run(ctx, "xattr", "-w", "com.apple.quarantine", quarantineVal, targetPath)
 	if setErr != nil {
-		setEv = output.WithError(setEv, fmt.Errorf("%v: %s", setErr, setResult.Output))
-		if err := emit(setEv); err != nil {
-			return err
-		}
+		setErr = fmt.Errorf("set quarantine xattr: %w: %s", setErr, strings.TrimSpace(string(setResult.Output)))
+		setEv = output.WithError(setEv, setErr)
+		return errors.Join(setErr, emit(setEv))
 	} else {
 		setEv.Outcome = module.OutcomeExecuted
 		setEv.Message = fmt.Sprintf("set com.apple.quarantine on %s", targetPath)
@@ -85,7 +84,9 @@ func (p *procGatekeeper) Generate(ctx context.Context, params module.Params, emi
 		rmEv := output.NewEvent(info, "xattr_quarantine_remove", module.OutcomeError, module.File(targetPath), fmt.Sprintf("removing quarantine xattr from %s", targetPath))
 		rmResult, rmErr := subprocess.Run(ctx, "xattr", "-d", "com.apple.quarantine", targetPath)
 		if rmErr != nil {
-			rmEv = output.WithError(rmEv, fmt.Errorf("%v: %s", rmErr, rmResult.Output))
+			rmErr = fmt.Errorf("remove quarantine xattr: %w: %s", rmErr, strings.TrimSpace(string(rmResult.Output)))
+			rmEv = output.WithError(rmEv, rmErr)
+			return errors.Join(rmErr, emit(rmEv))
 		} else {
 			rmEv.Outcome = module.OutcomeExecuted
 			rmEv.Message = fmt.Sprintf("removed com.apple.quarantine from %s", targetPath)
@@ -100,6 +101,16 @@ func (p *procGatekeeper) Generate(ctx context.Context, params module.Params, emi
 	spctlEv.MITRE = []module.MITRE{}
 	spctlResult, spctlErr := subprocess.Run(ctx, "spctl", "--status")
 	spctlEv.Subject.Process.PID = spctlResult.PID
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		spctlEv.Message = "Gatekeeper status check interrupted"
+		spctlEv = output.WithOutcome(spctlEv, module.OutcomeIndeterminate, ctxErr)
+		return errors.Join(ctxErr, emit(spctlEv))
+	}
+	if spctlErr != nil && spctlResult.PID == 0 {
+		spctlEv.Message = "spctl did not launch"
+		spctlEv = output.WithError(spctlEv, spctlErr)
+		return errors.Join(spctlErr, emit(spctlEv))
+	}
 	if spctlErr != nil {
 		spctlEv.Outcome = module.OutcomeExecuted
 		spctlEv.Message = "Gatekeeper status check returned error (expected on some configs)"
