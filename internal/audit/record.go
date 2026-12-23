@@ -109,6 +109,7 @@ type OCSFJob struct {
 	File   *OCSFFile `json:"file,omitempty"`
 }
 
+// OCSFClipboard identifies the clipboard involved in an activity record.
 type OCSFClipboard struct {
 	Name string `json:"name"`
 }
