@@ -1,7 +1,7 @@
 version: 1
 on_error: continue
 name: Full Telemetry Sweep
-description: Runs every non-root native operation and composed telemetry recipe
+description: Runs a broad set of non-root operations and recipes without history or log erasure
 
 steps:
   - category: network
@@ -137,8 +137,7 @@ steps:
 
   - category: plist
 
-  - id: anti_forensics
-    include: anti_forensics.yaml
+  # History deletion and unified-log erasure require a separate explicit run.
 
   - id: masquerade
     include: masquerade.yaml

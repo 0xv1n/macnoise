@@ -11,7 +11,7 @@ Creates an owned decoy file and sets its timestamps to 2000-01-01 via `os.Chtime
 Runs `log erase --all`. Without root, macOS denies the attempt; with sufficient privileges it erases unified logs. A failed command launch is reported as an error. Maps to T1070.002.
 
 ### `evade_history_clear`
-Removes real shell history files. By default, the targets are the current user's `.zsh_history` and `.bash_history`; `history_paths` replaces them. Cleanup cannot restore deleted history. Maps to T1070.003.
+Removes real shell history files. Direct invocation without `history_paths` defaults to the current user's `.zsh_history` and `.bash_history`. An explicit empty list performs no removal. The anti-forensics scenario defaults to that empty list and requires explicit paths for removal. Cleanup cannot restore deleted history. Maps to T1070.003.
 
 Run the [anti-forensics scenario](../../configs/scenarios/anti_forensics.yaml) to compose all three actions:
 

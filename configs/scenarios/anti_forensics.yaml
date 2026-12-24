@@ -1,7 +1,7 @@
 version: 1
 on_error: continue
 name: Anti-Forensics
-description: Runs timestomping, a unified-log erase attempt, and shell-history removal as separate actions
+description: Runs timestomping and a unified-log erase attempt; history removal requires explicit paths
 
 inputs:
   stage_dir:
