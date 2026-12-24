@@ -53,7 +53,8 @@ steps:
     module: file_archive
     params:
       source_path:
-        output: file_copy.directory
+        # Archive the owned file, not every entry in the copy destination.
+        output: file_create.path
 
   - id: browser_decoy
     module: file_create
