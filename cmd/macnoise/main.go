@@ -413,6 +413,13 @@ func buildScenario(resources commandResources) *cobra.Command {
 			if err := checkDestinations(globalOutput, auditPath, reportPath, inputsUsed...); err != nil {
 				return err
 			}
+			if reportPath != "" {
+				if _, err := os.Lstat(reportPath); err == nil {
+					return fmt.Errorf("report %q already exists, choose a new path", reportPath)
+				} else if !os.IsNotExist(err) {
+					return err
+				}
+			}
 			em, closeEM, err := resources.emitter(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -437,16 +444,7 @@ func buildScenario(resources commandResources) *cobra.Command {
 
 			report, runErr := prepared.Run(ctx, em.EmitFunc(), opts)
 			if reportPath != "" {
-				// A step may have created a link at a previously unused report path.
-				if err := checkDestinations(reportPath, "", "", append(inputsUsed, globalOutput, auditPath)...); err != nil {
-					return errors.Join(runErr, err)
-				}
-				data, err := json.MarshalIndent(report, "", "  ")
-				if err == nil {
-					data = append(data, '\n')
-					err = os.WriteFile(reportPath, data, 0o600)
-				}
-				if err != nil {
+				if err := writeScenarioReport(reportPath, report); err != nil {
 					runErr = errors.Join(runErr, fmt.Errorf("write scenario report: %w", err))
 				}
 			}
@@ -455,8 +453,19 @@ func buildScenario(resources commandResources) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringArrayVar(&inputFlags, "input", nil, "Scenario input as key=value (repeatable)")
-	cmd.Flags().StringVar(&reportPath, "report", "", "Write the scenario execution report as JSON")
+	cmd.Flags().StringVar(&reportPath, "report", "", "Write the scenario execution report to a new JSON file")
 	return cmd
+}
+
+func writeScenarioReport(path string, report runner.ScenarioReport) error {
+	// A step or another writer may have created the path since preflight.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	encoder := json.NewEncoder(f)
+	encoder.SetIndent("", "  ")
+	return errors.Join(encoder.Encode(report), f.Close())
 }
 
 func buildCategories() *cobra.Command {
