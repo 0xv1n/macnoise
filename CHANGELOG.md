@@ -10,6 +10,24 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 > Conventional Commits PR titles - see CONTRIBUTING.md#versioning for the
 > required format. You no longer need to hand-edit this file.
 
+## [3.0.0](https://github.com/0xv1n/macnoise/compare/v2.0.0...v3.0.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **service:** make cron observation read-only ([#173](https://github.com/0xv1n/macnoise/issues/173))
+* **cli:** require a new scenario report file ([#171](https://github.com/0xv1n/macnoise/issues/171))
+
+### Bug Fixes
+
+* **cli:** clean up after a broken stdout pipe ([#169](https://github.com/0xv1n/macnoise/issues/169)) ([2adafb3](https://github.com/0xv1n/macnoise/commit/2adafb318457d2950c927b7fbe8982e0ba1f8e38))
+* **cli:** require a new scenario report file ([#171](https://github.com/0xv1n/macnoise/issues/171)) ([8e4bcc4](https://github.com/0xv1n/macnoise/commit/8e4bcc4b52c696777a933d3db96e0f3d257d81a5))
+* **evasion:** keep empty history selections empty ([#172](https://github.com/0xv1n/macnoise/issues/172)) ([241aa90](https://github.com/0xv1n/macnoise/commit/241aa9065920c4a73af719222ee3ee9730a7f349))
+* **runner:** preserve conflicted workspace files ([#174](https://github.com/0xv1n/macnoise/issues/174)) ([971f16a](https://github.com/0xv1n/macnoise/commit/971f16a95e0222a47d4fe24c56b9bad416b5778f))
+* **runner:** resolve scenario paths as opened ([#170](https://github.com/0xv1n/macnoise/issues/170)) ([b7abc0a](https://github.com/0xv1n/macnoise/commit/b7abc0a776b537918be1df9bda60b7e7f8ba511e))
+* **scenarios:** archive owned decoys only ([#175](https://github.com/0xv1n/macnoise/issues/175)) ([1471932](https://github.com/0xv1n/macnoise/commit/147193242b49870bb178cf7816c18da3efede7c9))
+* **service:** make cron observation read-only ([#173](https://github.com/0xv1n/macnoise/issues/173)) ([a270bbf](https://github.com/0xv1n/macnoise/commit/a270bbf26c810065c87a5f77dbb6293de6b1cbdc))
+
 ## [2.0.0](https://github.com/0xv1n/macnoise/compare/v1.1.0...v2.0.0) (2026-12-23)
 
 
