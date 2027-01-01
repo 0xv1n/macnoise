@@ -318,16 +318,18 @@ steps:
 #   user    = operator username (e.g., "Vulkan3000")
 #   B64     = base64-encoded ZIP payload
 # Known C2 IPs: 193.233.132.188, 46.101.104.172 (Picus Security, 2024)
-# This scenario posts the actual ZIP bytes to a local endpoint. It does not
+# This scenario archives the named SysInfo decoy only. Other staging files
+# stay outside the archive so a reused staging directory cannot contribute
+# unrelated bytes. It does not
 # reproduce the form fields. Cleanup removes the staging directory and ZIP.
 # ──────────────────────────────────────────────────────────────────────────────
 
-  # T1560.001 - zip the connected staging directory into a single archive
+  # T1560.001 - zip the named decoy rather than a shared directory
   - id: archive
     module: file_archive
     params:
       source_path:
-        output: staging.directory
+        output: sysinfo.path
       output_path: /tmp/macnoise_amos_payload.zip
       tool: zip
 
