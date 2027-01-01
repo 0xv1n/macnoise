@@ -2,6 +2,7 @@ package runner
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -63,11 +64,15 @@ type preflightState struct {
 }
 
 func preflightScenario(path string, rawInputs module.Params, registry *module.Registry) (*scenarioPlan, error) {
-	absPath, err := filepath.Abs(path)
-	if err != nil {
-		return nil, fmt.Errorf("scenario: resolve %s: %w", path, err)
+	// Abs and Join both clean ".." before a preceding symlink can be resolved.
+	if !filepath.IsAbs(path) {
+		dir, err := os.Getwd()
+		if err != nil {
+			return nil, fmt.Errorf("scenario: resolve %s: %w", path, err)
+		}
+		path = dir + string(filepath.Separator) + path
 	}
-	resolvedPath, err := filepath.EvalSymlinks(absPath)
+	resolvedPath, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return nil, fmt.Errorf("scenario: resolve %s: %w", path, err)
 	}
@@ -322,10 +327,8 @@ func (s *preflightState) resolveInclude(parent, include string) (string, error) 
 	if filepath.IsAbs(include) {
 		return "", fmt.Errorf("include %q must be relative", include)
 	}
-	candidate, err := filepath.Abs(filepath.Join(filepath.Dir(parent), include))
-	if err != nil {
-		return "", fmt.Errorf("resolve include %q: %w", include, err)
-	}
+	// Preserve parent components for the same physical lookup as the root.
+	candidate := filepath.Dir(parent) + string(filepath.Separator) + include
 	resolved, err := filepath.EvalSymlinks(candidate)
 	if err != nil {
 		return "", fmt.Errorf("resolve include %q: %w", include, err)
