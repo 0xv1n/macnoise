@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/0xv1n/macnoise/internal/audit"
+	"github.com/0xv1n/macnoise/internal/ownership"
 	"github.com/0xv1n/macnoise/internal/redact"
 	"github.com/0xv1n/macnoise/pkg/module"
 )
@@ -117,29 +118,29 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 		return report, fmt.Errorf("run ID: %w", err)
 	}
 
-	workspace := ""
+	var workspace ownership.Directory
 	if !opts.DryRun {
 		var err error
-		workspace, err = os.MkdirTemp("", "macnoise-scenario-")
+		workspace, err = ownership.CreateTempDirectory("", "macnoise-scenario-")
 		if err != nil {
 			return report, fmt.Errorf("scenario: create workspace: %w", err)
 		}
-		if err := os.Chmod(workspace, 0o700); err != nil {
+		if err := os.Chmod(workspace.Path(), 0o700); err != nil {
 			secureErr := fmt.Errorf("scenario: secure workspace: %w", err)
-			if removeErr := os.RemoveAll(workspace); removeErr != nil {
-				report.Workspace = workspace
-				secureErr = errors.Join(secureErr, fmt.Errorf("scenario: remove insecure workspace %s: %w", workspace, removeErr))
+			if removeErr := ownership.RemoveDirectories([]ownership.Directory{workspace}); removeErr != nil {
+				report.Workspace = workspace.Path()
+				secureErr = errors.Join(secureErr, fmt.Errorf("scenario: remove insecure workspace: %w", removeErr))
 			}
 			return report, secureErr
 		}
-		report.Workspace = workspace
+		report.Workspace = workspace.Path()
 	}
 	fmt.Fprintf(os.Stderr, "Running scenario: %s\n", values.String(plan.scenario.Name))
 	if plan.scenario.Description != "" {
 		fmt.Fprintf(os.Stderr, "  %s\n", values.String(plan.scenario.Description))
 	}
 
-	execution.workspace = workspace
+	execution.workspace = workspace.Path()
 	inputValues, err := resolvePlanInputs(plan.inputs, nil, nil, false)
 	if err == nil {
 		var outputs module.Params
@@ -164,8 +165,8 @@ func (p *PreparedScenario) Run(ctx context.Context, emit module.EventEmitter, op
 
 	if !opts.DryRun {
 		if opts.NoCleanup {
-			fmt.Fprintf(os.Stderr, "scenario workspace retained at %s (--no-cleanup)\n", workspace)
-		} else if cleanupErr := os.RemoveAll(workspace); cleanupErr != nil {
+			fmt.Fprintf(os.Stderr, "scenario workspace retained at %s (--no-cleanup)\n", workspace.Path())
+		} else if cleanupErr := ownership.RemoveDirectories([]ownership.Directory{workspace}); cleanupErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("scenario: remove workspace: %w", cleanupErr))
 		}
 	}
