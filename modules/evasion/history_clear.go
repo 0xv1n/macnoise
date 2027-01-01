@@ -35,8 +35,8 @@ func (e *evadeHistoryClear) ParamSpecs() []module.ParamSpec {
 }
 
 func historyPaths(params module.Params) ([]string, error) {
-	if paths := params.Paths("history_paths", nil); len(paths) > 0 {
-		return paths, nil
+	if _, supplied := params["history_paths"]; supplied {
+		return params.Paths("history_paths", nil), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
