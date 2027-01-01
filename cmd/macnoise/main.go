@@ -48,6 +48,8 @@ var (
 var loadedConfig config.Config
 
 func main() {
+	// Let stdout return a write error so a closed pipe cannot bypass cleanup.
+	signal.Ignore(syscall.SIGPIPE)
 	root := buildRoot()
 	if err := root.Execute(); err != nil {
 		os.Exit(1)
