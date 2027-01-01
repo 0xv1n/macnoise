@@ -33,11 +33,10 @@ macnoise run svc_login_item --param name=com.corp.helper --param path=/Applicati
 `SMAppService` (the other route T1547.015 names) is deliberately not used: it requires a signed app bundle registering itself, which a standalone binary cannot do. The System Events route produces the same BTM event without one.
 
 ### `svc_cron`
-Lists the current crontab, then appends a clearly-marked entry (`# macnoise`). Emits `cron_job_list` and `cron_job_create` events. Maps to T1053.003. Cleanup filters the added entry back out of the crontab.
+Lists the current user's crontab without changing it. Emits `cron_job_list`. Maps to T1007. The earlier append-and-restore action was removed because it could erase a concurrent edit to the shared table.
 
 ```bash
 macnoise run svc_cron
-macnoise run svc_cron --param schedule="@hourly" --param command="/usr/bin/true"
 ```
 
 ### `svc_shell_profile`

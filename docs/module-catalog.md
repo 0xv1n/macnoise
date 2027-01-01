@@ -726,22 +726,15 @@ Attempts a screen capture via screencapture to generate screen-capture telemetry
 
 ### `svc_cron`
 
-Lists and appends a cron job entry to simulate cron-based persistence
+Lists the current user's cron entries without changing the crontab
 
 | Metadata | Value |
 |---|---|
 | Privilege | `none` |
 | Minimum macOS | `12.0` |
-| Tags | `cron`, `persistence`, `scheduled-task` |
-| Event types | `cron_job_list`, `cron_job_create` |
-| ATT&CK | [T1053.003](https://attack.mitre.org/techniques/T1053/003/) Scheduled Task/Job: Cron |
-
-#### Parameters
-
-| Name | Type | Required | Sensitive | Default | Example | Constraints | Description |
-|---|---|---|---|---|---|---|---|
-| `schedule` | `string` | no | no | `"*/5 * * * *"` | `"@hourly"` | - | Cron schedule expression |
-| `command` | `string` | no | no | `"/usr/bin/true"` | `"/bin/sh -c 'echo test'"` | - | Command for the cron job |
+| Tags | `cron`, `scheduled-task`, `discovery` |
+| Event types | `cron_job_list` |
+| ATT&CK | [T1007](https://attack.mitre.org/techniques/T1007/) System Service Discovery |
 
 ### `svc_enumerate`
 
