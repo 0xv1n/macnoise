@@ -138,7 +138,7 @@ A denied TCC probe records an action that the environment refused. An `error` me
 
 Raw telemetry on stdout and in `--output` files can contain sensitive arguments, paths, and command output. Treat those streams and files as sensitive data.
 
-Use separate files for telemetry, audit records and the scenario report. None may point to the configuration, scenario or included YAML files.
+Use separate files for telemetry, audit records and the scenario report. None may point to the configuration, scenario or included YAML files. `--report` requires a new file, even during a dry run. Choose a fresh report name for each run.
 
 The audit log appends records across runs. Use `--run-id` to set a correlation identifier, or let MacNoise generate one. For event classification details, see [CONTRIBUTING.md](CONTRIBUTING.md#primitive-modules).
 
